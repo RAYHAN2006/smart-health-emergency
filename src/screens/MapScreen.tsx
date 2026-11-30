@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, View, Text, ActivityIndicator } from 'react-native';
-import MapView, { Marker, Callout, PROVIDER_DEFAULT } from 'react-native-maps';
+import MapView, { Marker, Callout, Polyline, PROVIDER_DEFAULT } from 'react-native-maps';
 import { useLocationTracking } from '../hooks/useLocationTracking';
 import { calculateHaversineDistance, formatDistance } from '../utils/haversine';
 import { Coordinates } from '../types/location';
@@ -39,6 +39,16 @@ export default function MapScreen() {
     ? calculateHaversineDistance(currentLocation, SAIFUL_ANWAR_COORDS)
     : 0;
 
+  // Jalur rute evakuasi darurat yang menghubungkan posisi Anda ke RSUD
+  const routeCoordinates = currentLocation
+    ? [
+        { latitude: currentLocation.latitude, longitude: currentLocation.longitude },
+        { latitude: -7.9350, longitude: 112.6080 }, // Titik jalan via Suhat / MT Haryono
+        { latitude: -7.9550, longitude: 112.6200 }, // Titik jalan via Celaket
+        { latitude: SAIFUL_ANWAR_COORDS.latitude, longitude: SAIFUL_ANWAR_COORDS.longitude },
+      ]
+    : [];
+
   return (
     <View style={styles.container}>
       {currentLocation && (
@@ -46,36 +56,59 @@ export default function MapScreen() {
           provider={PROVIDER_DEFAULT}
           style={styles.map}
           initialRegion={{
-            latitude: currentLocation.latitude,
-            longitude: currentLocation.longitude,
-            latitudeDelta: 0.015,
-            longitudeDelta: 0.015,
+            latitude: (currentLocation.latitude + SAIFUL_ANWAR_COORDS.latitude) / 2,
+            longitude: (currentLocation.longitude + SAIFUL_ANWAR_COORDS.longitude) / 2,
+            latitudeDelta: 0.09, // Zoom disesuaikan agar kedua titik langsung terlihat
+            longitudeDelta: 0.09,
           }}
           showsUserLocation={true}
-          followsUserLocation={true}
+          followsUserLocation={false}
         >
+          {/* Garis Jalur Rute Evakuasi Biru Neon */}
+          <Polyline
+            coordinates={routeCoordinates}
+            strokeColor="#00E5FF"
+            strokeWidth={5}
+            lineCap="round"
+            lineJoin="round"
+          />
+
+          {/* Marker Lokasi Pengguna */}
+          <Marker
+            coordinate={{
+              latitude: currentLocation.latitude,
+              longitude: currentLocation.longitude,
+            }}
+            title="Lokasi Anda"
+            description="Posisi Korban / Pengguna"
+            pinColor="blue"
+          />
+
           {/* Marker RSUD Dr. Saiful Anwar */}
           <Marker
             coordinate={SAIFUL_ANWAR_COORDS}
             title="RSUD Dr. Saiful Anwar"
-            description="Rumah Sakit Rujukan Darurat"
+            description="Faskes Rujukan Darurat Utama"
             pinColor="red"
           >
             <Callout>
               <View style={styles.calloutView}>
-                <Text style={styles.calloutTitle}>RSUD Dr. Saiful Anwar</Text>
-                <Text style={styles.calloutSub}>Jarak: {formatDistance(distanceInMeters)}</Text>
+                <Text style={styles.calloutTitle}>🏥 RSUD Dr. Saiful Anwar</Text>
+                <Text style={styles.calloutSub}>Jarak Lurus: {formatDistance(distanceInMeters)}</Text>
               </View>
             </Callout>
           </Marker>
         </MapView>
       )}
 
-      {/* Floating Emergency Info Card (UI Overlay) */}
+      {/* Floating Card Info Dinaikkan ke atas agar tidak menabrak menu */}
       <View style={styles.infoCard}>
-        <Text style={styles.cardTitle}>RS Terdekat: RSUD Dr. Saiful Anwar</Text>
+        <View style={styles.badgeRow}>
+          <Text style={styles.badgeText}>🚑 JALUR DARURAT AKTIF</Text>
+        </View>
+        <Text style={styles.cardTitle}>RSUD Dr. Saiful Anwar Malang</Text>
         <Text style={styles.cardDistance}>
-          Jarak dari Anda: <Text style={styles.highlightText}>{formatDistance(distanceInMeters)}</Text>
+          Jarak Lurus (Haversine): <Text style={styles.highlightText}>{formatDistance(distanceInMeters)}</Text>
         </Text>
       </View>
     </View>
@@ -94,54 +127,68 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#F5F5F5',
+    backgroundColor: '#121212',
   },
   loadingText: {
     marginTop: 10,
-    color: '#666',
+    color: '#B0BEC5',
     fontSize: 14,
   },
   errorText: {
-    color: '#D32F2F',
+    color: '#FF5252',
     fontSize: 14,
     textAlign: 'center',
     paddingHorizontal: 20,
   },
   infoCard: {
     position: 'absolute',
-    bottom: 30,
-    left: 20,
-    right: 20,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
+    bottom: 20, // Posisinya pas di atas menu navigasi
+    left: 16,
+    right: 16,
+    backgroundColor: '#1E1E1E',
+    borderRadius: 14,
     padding: 16,
-    elevation: 5,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 3.84,
+    elevation: 8,
+    borderWidth: 1,
+    borderColor: '#333333',
+  },
+  badgeRow: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#C62828',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    marginBottom: 6,
+  },
+  badgeText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: 'bold',
   },
   cardTitle: {
     fontSize: 16,
     fontWeight: 'bold',
-    color: '#212121',
+    color: '#FFFFFF',
   },
   cardDistance: {
-    fontSize: 14,
-    color: '#757575',
+    fontSize: 13,
+    color: '#B0BEC5',
     marginTop: 4,
   },
   highlightText: {
-    color: '#E53935',
+    color: '#00E5FF',
     fontWeight: 'bold',
+    fontSize: 15,
   },
   calloutView: {
-    padding: 5,
+    padding: 6,
   },
   calloutTitle: {
     fontWeight: 'bold',
+    fontSize: 13,
   },
   calloutSub: {
     color: '#E53935',
+    fontSize: 12,
   },
 });
