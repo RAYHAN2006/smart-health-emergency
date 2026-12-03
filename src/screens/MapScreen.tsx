@@ -4,6 +4,7 @@ import MapView, { Marker, Callout, Polyline, PROVIDER_DEFAULT } from 'react-nati
 import { useLocationTracking } from '../hooks/useLocationTracking';
 import { calculateHaversineDistance, formatDistance } from '../utils/haversine';
 import { Coordinates } from '../types/location';
+import { useThemeColors } from '../theme/colors';
 
 // Titik Koordinat RSUD Dr. Saiful Anwar Malang
 const SAIFUL_ANWAR_COORDS: Coordinates = {
@@ -12,6 +13,7 @@ const SAIFUL_ANWAR_COORDS: Coordinates = {
 };
 
 export default function MapScreen() {
+  const { colors } = useThemeColors();
   const { currentLocation, errorMsg, isLoading } = useLocationTracking({
     distanceInterval: 5,
     timeInterval: 3000,
@@ -19,17 +21,17 @@ export default function MapScreen() {
 
   if (isLoading) {
     return (
-      <View style={styles.centerContainer}>
-        <ActivityIndicator size="large" color="#E53935" />
-        <Text style={styles.loadingText}>Mendapatkan Lokasi GPS...</Text>
+      <View style={[styles.centerContainer, { backgroundColor: colors.surface }]}>
+        <ActivityIndicator size="large" color={colors.primary} />
+        <Text style={[styles.loadingText, { color: colors.textSecondary }]}>Mendapatkan Lokasi GPS...</Text>
       </View>
     );
   }
 
   if (errorMsg) {
     return (
-      <View style={styles.centerContainer}>
-        <Text style={styles.errorText}>{errorMsg}</Text>
+      <View style={[styles.centerContainer, { backgroundColor: colors.surface }]}>
+        <Text style={[styles.errorText, { color: colors.errorText }]}>{errorMsg}</Text>
       </View>
     );
   }
@@ -64,10 +66,10 @@ export default function MapScreen() {
           showsUserLocation={true}
           followsUserLocation={false}
         >
-          {/* Garis Jalur Rute Evakuasi Biru Neon */}
+          {/* Garis Jalur Rute Evakuasi Darurat */}
           <Polyline
             coordinates={routeCoordinates}
-            strokeColor="#00E5FF"
+            strokeColor="#D91B24"
             strokeWidth={5}
             lineCap="round"
             lineJoin="round"
@@ -101,15 +103,34 @@ export default function MapScreen() {
         </MapView>
       )}
 
-      {/* Floating Card Info Dinaikkan ke atas agar tidak menabrak menu */}
-      <View style={styles.infoCard}>
-        <View style={styles.badgeRow}>
-          <Text style={styles.badgeText}>🚑 JALUR DARURAT AKTIF</Text>
+      {/* Top Floating Label */}
+      <View style={styles.topFloatingHeader}>
+        <View
+          style={[
+            styles.mapTitlePill,
+            { backgroundColor: colors.surfaceCardTranslucent, borderColor: colors.border },
+          ]}
+        >
+          <Text style={styles.mapTitleIcon}>🧭</Text>
+          <Text style={[styles.mapTitleText, { color: colors.textPrimary }]}>Peta Darurat Malang</Text>
         </View>
-        <Text style={styles.cardTitle}>RSUD Dr. Saiful Anwar Malang</Text>
-        <Text style={styles.cardDistance}>
-          Jarak Lurus (Haversine): <Text style={styles.highlightText}>{formatDistance(distanceInMeters)}</Text>
-        </Text>
+      </View>
+
+      {/* Floating Card Info Dinaikkan ke atas agar tidak menabrak menu */}
+      <View
+        style={[
+          styles.infoCard,
+          { backgroundColor: colors.surfaceCardTranslucent, borderColor: colors.border },
+        ]}
+      >
+        <View style={[styles.badgeRow, { backgroundColor: colors.errorContainer }]}>
+          <Text style={[styles.badgeText, { color: colors.onErrorContainer }]}>🚑 JALUR DARURAT AKTIF</Text>
+        </View>
+        <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>RSUD Dr. Saiful Anwar Malang</Text>
+        <View style={[styles.distanceRow, { borderTopColor: colors.border }]}>
+          <Text style={[styles.cardDistance, { color: colors.textSecondary }]}>Jarak Lurus (Haversine)</Text>
+          <Text style={[styles.highlightText, { color: colors.primary }]}>{formatDistance(distanceInMeters)}</Text>
+        </View>
       </View>
     </View>
   );
@@ -118,6 +139,7 @@ export default function MapScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    backgroundColor: '#F7F8FA',
   },
   map: {
     width: '100%',
@@ -127,68 +149,109 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#121212',
+    backgroundColor: '#F7F8FA',
   },
   loadingText: {
     marginTop: 10,
-    color: '#B0BEC5',
+    color: '#4B5563',
     fontSize: 14,
   },
   errorText: {
-    color: '#FF5252',
+    color: '#DC2626',
     fontSize: 14,
     textAlign: 'center',
     paddingHorizontal: 20,
   },
-  infoCard: {
+  topFloatingHeader: {
     position: 'absolute',
-    bottom: 20, // Posisinya pas di atas menu navigasi
+    top: 48,
     left: 16,
     right: 16,
-    backgroundColor: '#1E1E1E',
-    borderRadius: 14,
-    padding: 16,
-    elevation: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  mapTitlePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
     borderWidth: 1,
-    borderColor: '#333333',
+    borderColor: '#E5E7EB',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 9999,
+    elevation: 3,
+  },
+  mapTitleIcon: {
+    fontSize: 14,
+  },
+  mapTitleText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#111827',
+    letterSpacing: 0.3,
+  },
+  infoCard: {
+    position: 'absolute',
+    bottom: 16,
+    left: 16,
+    right: 16,
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
+    borderRadius: 16,
+    padding: 16,
+    elevation: 4,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
   },
   badgeRow: {
     alignSelf: 'flex-start',
-    backgroundColor: '#C62828',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-    marginBottom: 6,
+    backgroundColor: '#FEE2E2',
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 9999,
+    marginBottom: 8,
   },
   badgeText: {
-    color: '#FFFFFF',
+    color: '#991B1B',
     fontSize: 11,
-    fontWeight: 'bold',
+    fontWeight: '600',
+    letterSpacing: 0.3,
   },
   cardTitle: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
+    fontSize: 20,
+    fontWeight: '600',
+    color: '#111827',
+    letterSpacing: -0.2,
+  },
+  distanceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 10,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#E5E7EB',
   },
   cardDistance: {
-    fontSize: 13,
-    color: '#B0BEC5',
-    marginTop: 4,
+    fontSize: 12,
+    color: '#4B5563',
   },
   highlightText: {
-    color: '#00E5FF',
-    fontWeight: 'bold',
-    fontSize: 15,
+    color: '#D91B24',
+    fontWeight: '600',
+    fontSize: 14,
+    fontVariant: ['tabular-nums'],
   },
   calloutView: {
     padding: 6,
   },
   calloutTitle: {
-    fontWeight: 'bold',
+    fontWeight: '600',
     fontSize: 13,
+    color: '#111827',
   },
   calloutSub: {
-    color: '#E53935',
+    color: '#D91B24',
     fontSize: 12,
   },
 });

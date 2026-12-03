@@ -11,14 +11,17 @@ export interface AmbulanceUnit {
 
 interface EmergencyState {
   isNetworkConnected: boolean;
+  isDarkMode: boolean;
   activeAmbulance: AmbulanceUnit | null;
   setNetworkStatus: (status: boolean) => void;
+  toggleDarkMode: () => void;
   updateAmbulancePosition: (coords: Coordinates) => void;
   resetAmbulance: () => void;
 }
 
 export const useEmergencyStore = create<EmergencyState>((set) => ({
   isNetworkConnected: true,
+  isDarkMode: false,
   activeAmbulance: {
     id: 'AMB-01',
     plateNumber: 'N 1198 AA',
@@ -27,6 +30,7 @@ export const useEmergencyStore = create<EmergencyState>((set) => ({
     coordinates: { latitude: -7.9700, longitude: 112.6300 },
   },
   setNetworkStatus: (status) => set({ isNetworkConnected: status }),
+  toggleDarkMode: () => set((state) => ({ isDarkMode: !state.isDarkMode })),
   updateAmbulancePosition: (coords) =>
     set((state) => ({
       activeAmbulance: state.activeAmbulance
