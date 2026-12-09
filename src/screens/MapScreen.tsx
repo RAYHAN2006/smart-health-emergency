@@ -1,26 +1,26 @@
 import React from 'react';
-import { StyleSheet, View, Text, ActivityIndicator, TouchableOpacity, Linking } from 'react-native';
+import { StyleSheet, View, Text, TouchableOpacity, Linking, useWindowDimensions } from 'react-native';
 import MapView, { Marker, Callout, Polyline, PROVIDER_DEFAULT } from 'react-native-maps';
 import { useLocationTracking } from '../hooks/useLocationTracking';
 import { calculateHaversineDistance, formatDistance } from '../utils/haversine';
 import { useEmergencyStore } from '../store/emergencyStore';
 import { useThemeColors } from '../theme/colors';
+import PanicButton from '../components/PanicButton';
+import { MapSkeleton } from '../components/SkeletonLoader';
 
 export default function MapScreen() {
   const { colors } = useThemeColors();
-  const { selectedHospital } = useEmergencyStore();
+  const { selectedHospital, isPanicActive, activeAmbulance } = useEmergencyStore();
+  const { width, height } = useWindowDimensions();
+  const isLandscape = width > height;
+
   const { currentLocation, errorMsg, isLoading } = useLocationTracking({
     distanceInterval: 5,
     timeInterval: 3000,
   });
 
   if (isLoading) {
-    return (
-      <View style={[styles.centerContainer, { backgroundColor: colors.surface }]}>
-        <ActivityIndicator size="large" color={colors.primary} />
-        <Text style={[styles.loadingText, { color: colors.textSecondary }]}>Mendapatkan Lokasi GPS...</Text>
-      </View>
-    );
+    return <MapSkeleton />;
   }
 
   if (errorMsg) {
@@ -118,30 +118,52 @@ export default function MapScreen() {
         </View>
       </View>
 
+      {/* Container responsif (Portrait vs Landscape via useWindowDimensions) */}
       <View
         style={[
-          styles.infoCard,
-          { backgroundColor: colors.surfaceCardTranslucent, borderColor: colors.border },
+          styles.bottomOverlay,
+          isLandscape && { width: Math.min(width * 0.48, 380), right: undefined },
         ]}
       >
-        <View style={[styles.badgeRow, { backgroundColor: colors.errorContainer }]}>
-          <Text style={[styles.badgeText, { color: colors.onErrorContainer }]}>🚑 JALUR DARURAT AKTIF</Text>
-        </View>
-        <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>{selectedHospital.name}</Text>
-        <Text style={[styles.cardAddress, { color: colors.textSecondary }]}>{selectedHospital.address}</Text>
-        <View style={[styles.distanceRow, { borderTopColor: colors.border }]}>
-          <Text style={[styles.cardDistance, { color: colors.textSecondary }]}>Jarak Lurus (Haversine)</Text>
-          <Text style={[styles.highlightText, { color: colors.primary }]}>{formatDistance(distanceInMeters)}</Text>
-        </View>
+        <PanicButton />
 
-        <TouchableOpacity
-          style={[styles.gmapsButton, { backgroundColor: colors.primary }]}
-          onPress={openGoogleMapsDirections}
+        <View
+          style={[
+            styles.infoCard,
+            {
+              backgroundColor: colors.surfaceCardTranslucent,
+              borderColor: isPanicActive ? colors.primary : colors.border,
+            },
+          ]}
         >
-          <Text style={[styles.gmapsButtonText, { color: colors.onPrimary }]}>
-            🧭 Buka Rute Jalan (Google Maps)
-          </Text>
-        </TouchableOpacity>
+          <View style={[styles.badgeRow, { backgroundColor: colors.errorContainer }]}>
+            <Text style={[styles.badgeText, { color: colors.onErrorContainer }]}>
+              {isPanicActive && activeAmbulance
+                ? `🚨 AMBULANS OTW: ${activeAmbulance.plateNumber}`
+                : '🚑 JALUR DARURAT AKTIF'}
+            </Text>
+          </View>
+          <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>{selectedHospital.name}</Text>
+          <Text style={[styles.cardAddress, { color: colors.textSecondary }]}>{selectedHospital.address}</Text>
+          {isPanicActive && activeAmbulance && (
+            <Text style={[styles.ambulanceDriver, { color: colors.primary }]}>
+              Driver: {activeAmbulance.driverName}
+            </Text>
+          )}
+          <View style={[styles.distanceRow, { borderTopColor: colors.border }]}>
+            <Text style={[styles.cardDistance, { color: colors.textSecondary }]}>Jarak Lurus (Haversine)</Text>
+            <Text style={[styles.highlightText, { color: colors.primary }]}>{formatDistance(distanceInMeters)}</Text>
+          </View>
+
+          <TouchableOpacity
+            style={[styles.gmapsButton, { backgroundColor: colors.primary }]}
+            onPress={openGoogleMapsDirections}
+          >
+            <Text style={[styles.gmapsButtonText, { color: colors.onPrimary }]}>
+              🧭 Buka Rute Jalan (Google Maps)
+            </Text>
+          </TouchableOpacity>
+        </View>
       </View>
     </View>
   );
@@ -151,7 +173,6 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   map: { width: '100%', height: '100%' },
   centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  loadingText: { marginTop: 10, fontSize: 14 },
   errorText: { fontSize: 14, textAlign: 'center', paddingHorizontal: 20 },
   topFloatingHeader: {
     position: 'absolute',
@@ -173,11 +194,14 @@ const styles = StyleSheet.create({
   },
   mapTitleIcon: { fontSize: 14 },
   mapTitleText: { fontSize: 11, fontWeight: '600', letterSpacing: 0.3 },
-  infoCard: {
+  bottomOverlay: {
     position: 'absolute',
     bottom: 16,
     left: 16,
     right: 16,
+    gap: 10,
+  },
+  infoCard: {
     borderRadius: 16,
     padding: 16,
     elevation: 4,
@@ -193,6 +217,7 @@ const styles = StyleSheet.create({
   badgeText: { fontSize: 11, fontWeight: '600', letterSpacing: 0.3 },
   cardTitle: { fontSize: 18, fontWeight: '600', letterSpacing: -0.2 },
   cardAddress: { fontSize: 12, marginTop: 2 },
+  ambulanceDriver: { fontSize: 12, fontWeight: '600', marginTop: 4 },
   distanceRow: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -7,17 +7,22 @@ import {
   FlatList,
   TouchableOpacity,
   ActivityIndicator,
+  useWindowDimensions,
 } from 'react-native';
 import { useLocationTracking } from '../hooks/useLocationTracking';
 import { useHospitalSearchRxJS } from '../hooks/useHospitalSearchRxJS';
 import { useEmergencyStore } from '../store/emergencyStore';
 import { useThemeColors } from '../theme/colors';
 import { HospitalItem } from '../types/location';
+import { HospitalListSkeleton } from '../components/SkeletonLoader';
 
 export default function HospitalSearchScreen() {
   const { currentLocation } = useLocationTracking();
   const { isNetworkConnected, selectHospitalAndNavigate } = useEmergencyStore();
   const { colors } = useThemeColors();
+  const { width, height } = useWindowDimensions();
+  const isLandscape = width > height;
+
   const { searchTerm, results, isSearching, isOfflineFallback, handleSearchChange } =
     useHospitalSearchRxJS(currentLocation);
 
@@ -25,7 +30,11 @@ export default function HospitalSearchScreen() {
     <TouchableOpacity
       activeOpacity={0.75}
       onPress={() => selectHospitalAndNavigate(item)}
-      style={[styles.card, { backgroundColor: colors.surfaceCard, borderColor: colors.border }]}
+      style={[
+        styles.card,
+        isLandscape && styles.cardLandscape,
+        { backgroundColor: colors.surfaceCard, borderColor: colors.border },
+      ]}
     >
       <View style={styles.cardHeader}>
         <Text style={styles.cardIcon}>🏥</Text>
@@ -99,20 +108,27 @@ export default function HospitalSearchScreen() {
         {isSearching && <ActivityIndicator size="small" color={colors.primary} style={styles.searchSpinner} />}
       </View>
 
-      <FlatList
-        data={results}
-        keyExtractor={(item) => item.id}
-        renderItem={renderHospitalCard}
-        contentContainerStyle={styles.listContainer}
-        showsVerticalScrollIndicator={false}
-        ListEmptyComponent={
-          !isSearching ? (
-            <Text style={[styles.emptyText, { color: colors.textMuted }]}>
-              Tidak ada rumah sakit yang cocok dengan kata kunci.
-            </Text>
-          ) : undefined
-        }
-      />
+      {isSearching && results.length === 0 ? (
+        <HospitalListSkeleton />
+      ) : (
+        <FlatList
+          key={isLandscape ? 'landscape-grid' : 'portrait-list'}
+          numColumns={isLandscape ? 2 : 1}
+          columnWrapperStyle={isLandscape ? styles.columnWrapper : undefined}
+          data={results}
+          keyExtractor={(item) => item.id}
+          renderItem={renderHospitalCard}
+          contentContainerStyle={styles.listContainer}
+          showsVerticalScrollIndicator={false}
+          ListEmptyComponent={
+            !isSearching ? (
+              <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+                Tidak ada rumah sakit yang cocok dengan kata kunci.
+              </Text>
+            ) : undefined
+          }
+        />
+      )}
     </View>
   );
 }
@@ -160,12 +176,16 @@ const styles = StyleSheet.create({
   searchInput: { flex: 1, minHeight: 46, fontSize: 14 },
   searchSpinner: { marginLeft: 8 },
   listContainer: { paddingBottom: 24 },
+  columnWrapper: { gap: 10 },
   card: {
     borderRadius: 16,
     padding: 12,
     marginBottom: 8,
     borderWidth: 1,
     gap: 8,
+  },
+  cardLandscape: {
+    flex: 1,
   },
   cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 },
   cardIcon: { fontSize: 16, marginTop: 2 },
