@@ -16,17 +16,20 @@ interface EmergencyState {
   selectedHospital: HospitalItem;
   isNetworkConnected: boolean;
   isDarkMode: boolean;
+  isPanicActive: boolean;
   activeAmbulance: AmbulanceUnit | null;
   setActiveTab: (tab: AppTab) => void;
   selectHospitalAndNavigate: (hospital: HospitalItem) => void;
   setNetworkStatus: (status: boolean) => void;
   toggleDarkMode: () => void;
+  triggerPanic: () => void;
+  cancelPanic: () => void;
   updateAmbulancePosition: (coords: Coordinates) => void;
   resetAmbulance: () => void;
 }
 
 export const useEmergencyStore = create<EmergencyState>((set) => ({
-  activeTab: 'search',
+  activeTab: 'gps',
   selectedHospital: {
     id: '1',
     name: 'RSUD Dr. Saiful Anwar',
@@ -36,6 +39,7 @@ export const useEmergencyStore = create<EmergencyState>((set) => ({
   },
   isNetworkConnected: true,
   isDarkMode: false,
+  isPanicActive: false,
   activeAmbulance: {
     id: 'AMB-01',
     plateNumber: 'N 1198 AA',
@@ -51,6 +55,20 @@ export const useEmergencyStore = create<EmergencyState>((set) => ({
     }),
   setNetworkStatus: (status) => set({ isNetworkConnected: status }),
   toggleDarkMode: () => set((state) => ({ isDarkMode: !state.isDarkMode })),
+  triggerPanic: () =>
+    set((state) => ({
+      isPanicActive: true,
+      activeAmbulance: state.activeAmbulance
+        ? { ...state.activeAmbulance, status: 'ON_THE_WAY' }
+        : null,
+    })),
+  cancelPanic: () =>
+    set((state) => ({
+      isPanicActive: false,
+      activeAmbulance: state.activeAmbulance
+        ? { ...state.activeAmbulance, status: 'STANDBY' }
+        : null,
+    })),
   updateAmbulancePosition: (coords) =>
     set((state) => ({
       activeAmbulance: state.activeAmbulance
