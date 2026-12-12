@@ -1,5 +1,7 @@
 import { create } from 'zustand';
-import { Coordinates } from '../types/location';
+import { Coordinates, HospitalItem } from '../types/location';
+
+export type AppTab = 'gps' | 'vault' | 'search';
 
 export interface AmbulanceUnit {
   id: string;
@@ -10,9 +12,13 @@ export interface AmbulanceUnit {
 }
 
 interface EmergencyState {
+  activeTab: AppTab;
+  selectedHospital: HospitalItem;
   isNetworkConnected: boolean;
   isDarkMode: boolean;
   activeAmbulance: AmbulanceUnit | null;
+  setActiveTab: (tab: AppTab) => void;
+  selectHospitalAndNavigate: (hospital: HospitalItem) => void;
   setNetworkStatus: (status: boolean) => void;
   toggleDarkMode: () => void;
   updateAmbulancePosition: (coords: Coordinates) => void;
@@ -20,6 +26,14 @@ interface EmergencyState {
 }
 
 export const useEmergencyStore = create<EmergencyState>((set) => ({
+  activeTab: 'search',
+  selectedHospital: {
+    id: '1',
+    name: 'RSUD Dr. Saiful Anwar',
+    address: 'Jl. Jaksa Agung Suprapto No.2, Klojen',
+    phone: '0815-5560-6668',
+    coordinates: { latitude: -7.9723, longitude: 112.6314 },
+  },
   isNetworkConnected: true,
   isDarkMode: false,
   activeAmbulance: {
@@ -29,6 +43,12 @@ export const useEmergencyStore = create<EmergencyState>((set) => ({
     status: 'STANDBY',
     coordinates: { latitude: -7.9700, longitude: 112.6300 },
   },
+  setActiveTab: (tab) => set({ activeTab: tab }),
+  selectHospitalAndNavigate: (hospital) =>
+    set({
+      selectedHospital: hospital,
+      activeTab: 'gps',
+    }),
   setNetworkStatus: (status) => set({ isNetworkConnected: status }),
   toggleDarkMode: () => set((state) => ({ isDarkMode: !state.isDarkMode })),
   updateAmbulancePosition: (coords) =>
@@ -37,8 +57,5 @@ export const useEmergencyStore = create<EmergencyState>((set) => ({
         ? { ...state.activeAmbulance, coordinates: coords }
         : null,
     })),
-  resetAmbulance: () =>
-    set({
-      activeAmbulance: null,
-    }),
+  resetAmbulance: () => set({ activeAmbulance: null }),
 }));

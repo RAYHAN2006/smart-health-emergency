@@ -1,31 +1,26 @@
 import React from 'react';
-import { StyleSheet, View, Text, ActivityIndicator } from 'react-native';
+import { StyleSheet, View, Text, TouchableOpacity, Linking, useWindowDimensions } from 'react-native';
 import MapView, { Marker, Callout, Polyline, PROVIDER_DEFAULT } from 'react-native-maps';
 import { useLocationTracking } from '../hooks/useLocationTracking';
 import { calculateHaversineDistance, formatDistance } from '../utils/haversine';
-import { Coordinates } from '../types/location';
+import { useEmergencyStore } from '../store/emergencyStore';
 import { useThemeColors } from '../theme/colors';
-
-// Titik Koordinat RSUD Dr. Saiful Anwar Malang
-const SAIFUL_ANWAR_COORDS: Coordinates = {
-  latitude: -7.9726,
-  longitude: 112.6319,
-};
+import PanicButton from '../components/PanicButton';
+import { MapSkeleton } from '../components/SkeletonLoader';
 
 export default function MapScreen() {
   const { colors } = useThemeColors();
+  const { selectedHospital, isPanicActive, activeAmbulance } = useEmergencyStore();
+  const { width, height } = useWindowDimensions();
+  const isLandscape = width > height;
+
   const { currentLocation, errorMsg, isLoading } = useLocationTracking({
     distanceInterval: 5,
     timeInterval: 3000,
   });
 
   if (isLoading) {
-    return (
-      <View style={[styles.centerContainer, { backgroundColor: colors.surface }]}>
-        <ActivityIndicator size="large" color={colors.primary} />
-        <Text style={[styles.loadingText, { color: colors.textSecondary }]}>Mendapatkan Lokasi GPS...</Text>
-      </View>
-    );
+    return <MapSkeleton />;
   }
 
   if (errorMsg) {
@@ -36,20 +31,31 @@ export default function MapScreen() {
     );
   }
 
-  // Hitung jarak dari posisi HP user ke RSUD Saiful Anwar Malang
+  const targetCoords = selectedHospital.coordinates;
+
   const distanceInMeters = currentLocation
-    ? calculateHaversineDistance(currentLocation, SAIFUL_ANWAR_COORDS)
+    ? calculateHaversineDistance(currentLocation, targetCoords)
     : 0;
 
-  // Jalur rute evakuasi darurat yang menghubungkan posisi Anda ke RSUD
   const routeCoordinates = currentLocation
     ? [
         { latitude: currentLocation.latitude, longitude: currentLocation.longitude },
-        { latitude: -7.9350, longitude: 112.6080 }, // Titik jalan via Suhat / MT Haryono
-        { latitude: -7.9550, longitude: 112.6200 }, // Titik jalan via Celaket
-        { latitude: SAIFUL_ANWAR_COORDS.latitude, longitude: SAIFUL_ANWAR_COORDS.longitude },
+        { latitude: targetCoords.latitude, longitude: targetCoords.longitude },
       ]
     : [];
+
+  const latDelta = currentLocation
+    ? Math.max(Math.abs(currentLocation.latitude - targetCoords.latitude) * 1.8, 0.02)
+    : 0.05;
+  const lonDelta = currentLocation
+    ? Math.max(Math.abs(currentLocation.longitude - targetCoords.longitude) * 1.8, 0.02)
+    : 0.05;
+
+  const openGoogleMapsDirections = () => {
+    const destinationQuery = encodeURIComponent(`${selectedHospital.name}, ${selectedHospital.address}, Malang`);
+    const url = `https://www.google.com/maps/dir/?api=1&destination=${destinationQuery}`;
+    Linking.openURL(url);
+  };
 
   return (
     <View style={styles.container}>
@@ -57,25 +63,23 @@ export default function MapScreen() {
         <MapView
           provider={PROVIDER_DEFAULT}
           style={styles.map}
-          initialRegion={{
-            latitude: (currentLocation.latitude + SAIFUL_ANWAR_COORDS.latitude) / 2,
-            longitude: (currentLocation.longitude + SAIFUL_ANWAR_COORDS.longitude) / 2,
-            latitudeDelta: 0.09, // Zoom disesuaikan agar kedua titik langsung terlihat
-            longitudeDelta: 0.09,
+          region={{
+            latitude: (currentLocation.latitude + targetCoords.latitude) / 2,
+            longitude: (currentLocation.longitude + targetCoords.longitude) / 2,
+            latitudeDelta: latDelta,
+            longitudeDelta: lonDelta,
           }}
           showsUserLocation={true}
           followsUserLocation={false}
         >
-          {/* Garis Jalur Rute Evakuasi Darurat */}
           <Polyline
             coordinates={routeCoordinates}
-            strokeColor="#D91B24"
+            strokeColor={colors.primary}
             strokeWidth={5}
             lineCap="round"
             lineJoin="round"
           />
 
-          {/* Marker Lokasi Pengguna */}
           <Marker
             coordinate={{
               latitude: currentLocation.latitude,
@@ -86,16 +90,15 @@ export default function MapScreen() {
             pinColor="blue"
           />
 
-          {/* Marker RSUD Dr. Saiful Anwar */}
           <Marker
-            coordinate={SAIFUL_ANWAR_COORDS}
-            title="RSUD Dr. Saiful Anwar"
-            description="Faskes Rujukan Darurat Utama"
+            coordinate={targetCoords}
+            title={selectedHospital.name}
+            description={selectedHospital.address}
             pinColor="red"
           >
             <Callout>
               <View style={styles.calloutView}>
-                <Text style={styles.calloutTitle}>🏥 RSUD Dr. Saiful Anwar</Text>
+                <Text style={styles.calloutTitle}>🏥 {selectedHospital.name}</Text>
                 <Text style={styles.calloutSub}>Jarak Lurus: {formatDistance(distanceInMeters)}</Text>
               </View>
             </Callout>
@@ -103,7 +106,6 @@ export default function MapScreen() {
         </MapView>
       )}
 
-      {/* Top Floating Label */}
       <View style={styles.topFloatingHeader}>
         <View
           style={[
@@ -116,20 +118,51 @@ export default function MapScreen() {
         </View>
       </View>
 
-      {/* Floating Card Info Dinaikkan ke atas agar tidak menabrak menu */}
+      {/* Container responsif (Portrait vs Landscape via useWindowDimensions) */}
       <View
         style={[
-          styles.infoCard,
-          { backgroundColor: colors.surfaceCardTranslucent, borderColor: colors.border },
+          styles.bottomOverlay,
+          isLandscape && { width: Math.min(width * 0.48, 380), right: undefined },
         ]}
       >
-        <View style={[styles.badgeRow, { backgroundColor: colors.errorContainer }]}>
-          <Text style={[styles.badgeText, { color: colors.onErrorContainer }]}>🚑 JALUR DARURAT AKTIF</Text>
-        </View>
-        <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>RSUD Dr. Saiful Anwar Malang</Text>
-        <View style={[styles.distanceRow, { borderTopColor: colors.border }]}>
-          <Text style={[styles.cardDistance, { color: colors.textSecondary }]}>Jarak Lurus (Haversine)</Text>
-          <Text style={[styles.highlightText, { color: colors.primary }]}>{formatDistance(distanceInMeters)}</Text>
+        <PanicButton />
+
+        <View
+          style={[
+            styles.infoCard,
+            {
+              backgroundColor: colors.surfaceCardTranslucent,
+              borderColor: isPanicActive ? colors.primary : colors.border,
+            },
+          ]}
+        >
+          <View style={[styles.badgeRow, { backgroundColor: colors.errorContainer }]}>
+            <Text style={[styles.badgeText, { color: colors.onErrorContainer }]}>
+              {isPanicActive && activeAmbulance
+                ? `🚨 AMBULANS OTW: ${activeAmbulance.plateNumber}`
+                : '🚑 JALUR DARURAT AKTIF'}
+            </Text>
+          </View>
+          <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>{selectedHospital.name}</Text>
+          <Text style={[styles.cardAddress, { color: colors.textSecondary }]}>{selectedHospital.address}</Text>
+          {isPanicActive && activeAmbulance && (
+            <Text style={[styles.ambulanceDriver, { color: colors.primary }]}>
+              Driver: {activeAmbulance.driverName}
+            </Text>
+          )}
+          <View style={[styles.distanceRow, { borderTopColor: colors.border }]}>
+            <Text style={[styles.cardDistance, { color: colors.textSecondary }]}>Jarak Lurus (Haversine)</Text>
+            <Text style={[styles.highlightText, { color: colors.primary }]}>{formatDistance(distanceInMeters)}</Text>
+          </View>
+
+          <TouchableOpacity
+            style={[styles.gmapsButton, { backgroundColor: colors.primary }]}
+            onPress={openGoogleMapsDirections}
+          >
+            <Text style={[styles.gmapsButtonText, { color: colors.onPrimary }]}>
+              🧭 Buka Rute Jalan (Google Maps)
+            </Text>
+          </TouchableOpacity>
         </View>
       </View>
     </View>
@@ -137,31 +170,10 @@ export default function MapScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#F7F8FA',
-  },
-  map: {
-    width: '100%',
-    height: '100%',
-  },
-  centerContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#F7F8FA',
-  },
-  loadingText: {
-    marginTop: 10,
-    color: '#4B5563',
-    fontSize: 14,
-  },
-  errorText: {
-    color: '#DC2626',
-    fontSize: 14,
-    textAlign: 'center',
-    paddingHorizontal: 20,
-  },
+  container: { flex: 1 },
+  map: { width: '100%', height: '100%' },
+  centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  errorText: { fontSize: 14, textAlign: 'center', paddingHorizontal: 20 },
   topFloatingHeader: {
     position: 'absolute',
     top: 48,
@@ -174,55 +186,38 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: 'rgba(255, 255, 255, 0.95)',
     borderWidth: 1,
-    borderColor: '#E5E7EB',
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 9999,
     elevation: 3,
   },
-  mapTitleIcon: {
-    fontSize: 14,
-  },
-  mapTitleText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#111827',
-    letterSpacing: 0.3,
-  },
-  infoCard: {
+  mapTitleIcon: { fontSize: 14 },
+  mapTitleText: { fontSize: 11, fontWeight: '600', letterSpacing: 0.3 },
+  bottomOverlay: {
     position: 'absolute',
     bottom: 16,
     left: 16,
     right: 16,
-    backgroundColor: 'rgba(255, 255, 255, 0.95)',
+    gap: 10,
+  },
+  infoCard: {
     borderRadius: 16,
     padding: 16,
     elevation: 4,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
   },
   badgeRow: {
     alignSelf: 'flex-start',
-    backgroundColor: '#FEE2E2',
     paddingHorizontal: 12,
     paddingVertical: 4,
     borderRadius: 9999,
     marginBottom: 8,
   },
-  badgeText: {
-    color: '#991B1B',
-    fontSize: 11,
-    fontWeight: '600',
-    letterSpacing: 0.3,
-  },
-  cardTitle: {
-    fontSize: 20,
-    fontWeight: '600',
-    color: '#111827',
-    letterSpacing: -0.2,
-  },
+  badgeText: { fontSize: 11, fontWeight: '600', letterSpacing: 0.3 },
+  cardTitle: { fontSize: 18, fontWeight: '600', letterSpacing: -0.2 },
+  cardAddress: { fontSize: 12, marginTop: 2 },
+  ambulanceDriver: { fontSize: 12, fontWeight: '600', marginTop: 4 },
   distanceRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -230,28 +225,17 @@ const styles = StyleSheet.create({
     marginTop: 10,
     paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: '#E5E7EB',
   },
-  cardDistance: {
-    fontSize: 12,
-    color: '#4B5563',
+  cardDistance: { fontSize: 12 },
+  highlightText: { fontWeight: '600', fontSize: 14, fontVariant: ['tabular-nums'] },
+  gmapsButton: {
+    marginTop: 12,
+    paddingVertical: 10,
+    borderRadius: 10,
+    alignItems: 'center',
   },
-  highlightText: {
-    color: '#D91B24',
-    fontWeight: '600',
-    fontSize: 14,
-    fontVariant: ['tabular-nums'],
-  },
-  calloutView: {
-    padding: 6,
-  },
-  calloutTitle: {
-    fontWeight: '600',
-    fontSize: 13,
-    color: '#111827',
-  },
-  calloutSub: {
-    color: '#D91B24',
-    fontSize: 12,
-  },
+  gmapsButtonText: { fontWeight: 'bold', fontSize: 13 },
+  calloutView: { padding: 6 },
+  calloutTitle: { fontWeight: '600', fontSize: 13, color: '#111827' },
+  calloutSub: { color: '#D91B24', fontSize: 12 },
 });

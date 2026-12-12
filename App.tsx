@@ -1,27 +1,26 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { View, StyleSheet, TouchableOpacity, Text } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import MapScreen from './src/screens/MapScreen';
 import EmergencyVaultScreen from './src/screens/EmergencyVaultScreen';
 import HospitalSearchScreen from './src/screens/HospitalSearchScreen';
 import { useThemeColors } from './src/theme/colors';
+import { useEmergencyStore } from './src/store/emergencyStore';
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<'gps' | 'vault' | 'search'>('search');
+  const { activeTab, setActiveTab } = useEmergencyStore();
   const { colors, isDarkMode, toggleDarkMode } = useThemeColors();
 
   return (
     <View style={[styles.container, { backgroundColor: colors.surface }]}>
       <StatusBar style={isDarkMode ? 'light' : 'dark'} />
 
-      {/* Layar Tampilan */}
       <View style={styles.screenContainer}>
         {activeTab === 'gps' && <MapScreen />}
         {activeTab === 'vault' && <EmergencyVaultScreen />}
         {activeTab === 'search' && <HospitalSearchScreen />}
       </View>
 
-      {/* Tombol Dark Mode yang selalu menempel di setiap halaman */}
       <TouchableOpacity
         accessibilityLabel={isDarkMode ? 'Aktifkan Mode Terang' : 'Aktifkan Mode Gelap'}
         style={[
@@ -37,7 +36,6 @@ export default function App() {
         <Text style={styles.themeToggleIcon}>{isDarkMode ? '☀️' : '🌙'}</Text>
       </TouchableOpacity>
 
-      {/* Menu Navigasi Bawah 3 Tab */}
       <View
         style={[
           styles.bottomNav,

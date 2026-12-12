@@ -2,54 +2,44 @@ import { useState, useEffect, useMemo } from 'react';
 import { Subject, of } from 'rxjs';
 import { debounceTime, distinctUntilChanged, switchMap, catchError } from 'rxjs/operators';
 import { calculateHaversineDistance, formatDistance } from '../utils/haversine';
-import { Coordinates } from '../types/location';
+import { Coordinates, HospitalItem } from '../types/location';
 
-export interface HospitalItem {
-  id: string;
-  name: string;
-  address: string;
-  phone: string;
-  coordinates: Coordinates;
-  distanceInMeters?: number;
-  formattedDistance?: string;
-}
-
-// Database Faskes Rujukan Malang (Offline Fallback Cache)
+// Database Faskes Rujukan Malang (Koordinat Pas di Gedung RS)
 export const MALANG_HOSPITALS: HospitalItem[] = [
   {
     id: '1',
-    name: 'RSUD Dr. Saiful Anwar (RSSA)',
+    name: 'RSUD Dr. Saiful Anwar',
     address: 'Jl. Jaksa Agung Suprapto No.2, Klojen',
     phone: '0815-5560-6668',
-    coordinates: { latitude: -7.9726, longitude: 112.6319 },
+    coordinates: { latitude: -7.9723, longitude: 112.6314 },
   },
   {
     id: '2',
-    name: 'RS Universitas Muhammadiyah Malang (RS UMM)',
+    name: 'Rumah Sakit UMM',
     address: 'Jl. Raya Tlogomas No.45, Lowokwaru',
     phone: '0341-561666',
-    coordinates: { latitude: -7.9208, longitude: 112.5973 },
+    coordinates: { latitude: -7.9263, longitude: 112.5991 },
   },
   {
     id: '3',
     name: 'RS Universitas Brawijaya (RSUB)',
     address: 'Jl. Soekarno Hatta No.9, Lowokwaru',
     phone: '0341-403000',
-    coordinates: { latitude: -7.9439, longitude: 112.6163 },
+    coordinates: { latitude: -7.941089, longitude: 112.621526 },
   },
   {
     id: '4',
-    name: 'RS Islam Malang (UNISMA)',
+    name: 'RSI UNISMA Malang',
     address: 'Jl. Mayjen Haryono No.139, Dinoyo',
     phone: '0341-551356',
-    coordinates: { latitude: -7.9405, longitude: 112.6074 },
+    coordinates: { latitude: -7.9402, longitude: 112.6090 },
   },
   {
     id: '5',
     name: 'RS Panti Nirmala',
     address: 'Jl. Kebalen Wetan No.2-8, Kebonsari',
     phone: '0341-362459',
-    coordinates: { latitude: -7.9890, longitude: 112.6360 },
+    coordinates: { latitude: -7.99425, longitude: 112.6340 }, // Tepat di ikon [H] RS Panti Nirmala
   },
 ];
 
@@ -59,26 +49,22 @@ export function useHospitalSearchRxJS(userLocation: Coordinates | null) {
   const [isSearching, setIsSearching] = useState(false);
   const [isOfflineFallback, setIsOfflineFallback] = useState(false);
 
-  // Subject RxJS untuk menangkap ketikan pengguna
   const searchSubject$ = useMemo(() => new Subject<string>(), []);
 
   useEffect(() => {
-    // Pipeline RxJS sesuai Sub-CPMK 9
     const subscription = searchSubject$
       .pipe(
-        debounceTime(300),           // 1. Operator: debounceTime
-        distinctUntilChanged(),      // 2. Operator: distinctUntilChanged
-        switchMap((query) => {       // 3. Operator: switchMap
+        debounceTime(300),
+        distinctUntilChanged(),
+        switchMap((query) => {
           setIsSearching(true);
           const lowerQuery = query.toLowerCase().trim();
 
-          // Penapisan data rumah sakit berdasarkan nama atau alamat
           const filtered = MALANG_HOSPITALS.filter(
             (h) =>
               h.name.toLowerCase().includes(lowerQuery) ||
               h.address.toLowerCase().includes(lowerQuery)
           ).map((hospital) => {
-            // Hitung jarak Haversine otomatis ke posisi live user
             if (userLocation) {
               const distance = calculateHaversineDistance(userLocation, hospital.coordinates);
               return {
@@ -90,13 +76,11 @@ export function useHospitalSearchRxJS(userLocation: Coordinates | null) {
             return hospital;
           });
 
-          // Urutkan dari yang terdekat
           filtered.sort((a, b) => (a.distanceInMeters || 0) - (b.distanceInMeters || 0));
 
           return of(filtered);
         }),
         catchError(() => {
-          // Graceful Offline Fallback jika ada kegagalan query
           setIsOfflineFallback(true);
           return of(MALANG_HOSPITALS);
         })
@@ -106,10 +90,8 @@ export function useHospitalSearchRxJS(userLocation: Coordinates | null) {
         setIsSearching(false);
       });
 
-    // Jalankan pencarian awal sekali saat komponen pertama kali dibuka
     searchSubject$.next('');
 
-    // Cleanup memori saat unmount (Zero Memory Leak)
     return () => {
       subscription.unsubscribe();
     };
