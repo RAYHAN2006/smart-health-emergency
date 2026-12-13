@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, View, Text, TouchableOpacity, Linking, useWindowDimensions } from 'react-native';
 import MapView, { Marker, Callout, Polyline, PROVIDER_DEFAULT } from 'react-native-maps';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocationTracking } from '../hooks/useLocationTracking';
 import { calculateHaversineDistance, formatDistance } from '../utils/haversine';
 import { useEmergencyStore } from '../store/emergencyStore';
@@ -12,7 +13,12 @@ export default function MapScreen() {
   const { colors } = useThemeColors();
   const { selectedHospital, isPanicActive, activeAmbulance } = useEmergencyStore();
   const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const isLandscape = width > height;
+
+  const topSafe = isLandscape ? Math.max(insets.top + 8, 34) : Math.max(insets.top + 8, 46);
+  const rightSafe = isLandscape ? Math.max(insets.right + 16, 60) : Math.max(insets.right + 16, 16);
+  const leftSafe = isLandscape ? Math.max(insets.left + 16, 20) : Math.max(insets.left + 16, 16);
 
   const { currentLocation, errorMsg, isLoading } = useLocationTracking({
     distanceInterval: 5,
@@ -71,6 +77,12 @@ export default function MapScreen() {
           }}
           showsUserLocation={true}
           followsUserLocation={false}
+          mapPadding={{
+            top: topSafe + 50,
+            right: isLandscape ? 54 : 8,
+            bottom: 0,
+            left: 0,
+          }}
         >
           <Polyline
             coordinates={routeCoordinates}
@@ -106,7 +118,7 @@ export default function MapScreen() {
         </MapView>
       )}
 
-      <View style={styles.topFloatingHeader}>
+      <View style={[styles.topFloatingHeader, { top: topSafe, left: leftSafe }]}>
         <View
           style={[
             styles.mapTitlePill,
@@ -118,18 +130,29 @@ export default function MapScreen() {
         </View>
       </View>
 
-      {/* Container responsif (Portrait vs Landscape via useWindowDimensions) */}
+      {isLandscape && (
+        <View style={[styles.panicLandscapeWrapper, { right: rightSafe }]}>
+          <PanicButton />
+        </View>
+      )}
+
       <View
         style={[
           styles.bottomOverlay,
-          isLandscape && { width: Math.min(width * 0.48, 380), right: undefined },
+          { left: leftSafe, right: rightSafe },
+          isLandscape && {
+            width: Math.min(width * 0.42, 330),
+            right: undefined,
+            bottom: 10,
+          },
         ]}
       >
-        <PanicButton />
+        {!isLandscape && <PanicButton />}
 
         <View
           style={[
             styles.infoCard,
+            isLandscape && styles.infoCardLandscape,
             {
               backgroundColor: colors.surfaceCardTranslucent,
               borderColor: isPanicActive ? colors.primary : colors.border,
@@ -143,20 +166,28 @@ export default function MapScreen() {
                 : '🚑 JALUR DARURAT AKTIF'}
             </Text>
           </View>
-          <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>{selectedHospital.name}</Text>
-          <Text style={[styles.cardAddress, { color: colors.textSecondary }]}>{selectedHospital.address}</Text>
+          <Text style={[styles.cardTitle, isLandscape && { fontSize: 15 }, { color: colors.textPrimary }]}>
+            {selectedHospital.name}
+          </Text>
+          <Text style={[styles.cardAddress, { color: colors.textSecondary }]} numberOfLines={1}>
+            {selectedHospital.address}
+          </Text>
           {isPanicActive && activeAmbulance && (
-            <Text style={[styles.ambulanceDriver, { color: colors.primary }]}>
+            <Text style={[styles.ambulanceDriver, { color: colors.primary }]} numberOfLines={1}>
               Driver: {activeAmbulance.driverName}
             </Text>
           )}
-          <View style={[styles.distanceRow, { borderTopColor: colors.border }]}>
+          <View style={[styles.distanceRow, isLandscape && { marginTop: 6, paddingTop: 6 }, { borderTopColor: colors.border }]}>
             <Text style={[styles.cardDistance, { color: colors.textSecondary }]}>Jarak Lurus (Haversine)</Text>
             <Text style={[styles.highlightText, { color: colors.primary }]}>{formatDistance(distanceInMeters)}</Text>
           </View>
 
           <TouchableOpacity
-            style={[styles.gmapsButton, { backgroundColor: colors.primary }]}
+            style={[
+              styles.gmapsButton,
+              isLandscape && { marginTop: 8, paddingVertical: 8 },
+              { backgroundColor: colors.primary },
+            ]}
             onPress={openGoogleMapsDirections}
           >
             <Text style={[styles.gmapsButtonText, { color: colors.onPrimary }]}>
@@ -176,9 +207,6 @@ const styles = StyleSheet.create({
   errorText: { fontSize: 14, textAlign: 'center', paddingHorizontal: 20 },
   topFloatingHeader: {
     position: 'absolute',
-    top: 48,
-    left: 16,
-    right: 16,
     flexDirection: 'row',
     alignItems: 'center',
   },
@@ -194,11 +222,14 @@ const styles = StyleSheet.create({
   },
   mapTitleIcon: { fontSize: 14 },
   mapTitleText: { fontSize: 11, fontWeight: '600', letterSpacing: 0.3 },
+  panicLandscapeWrapper: {
+    position: 'absolute',
+    bottom: 14,
+    zIndex: 50,
+  },
   bottomOverlay: {
     position: 'absolute',
     bottom: 16,
-    left: 16,
-    right: 16,
     gap: 10,
   },
   infoCard: {
@@ -207,14 +238,18 @@ const styles = StyleSheet.create({
     elevation: 4,
     borderWidth: 1,
   },
+  infoCardLandscape: {
+    padding: 12,
+    borderRadius: 14,
+  },
   badgeRow: {
     alignSelf: 'flex-start',
-    paddingHorizontal: 12,
-    paddingVertical: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
     borderRadius: 9999,
-    marginBottom: 8,
+    marginBottom: 6,
   },
-  badgeText: { fontSize: 11, fontWeight: '600', letterSpacing: 0.3 },
+  badgeText: { fontSize: 10, fontWeight: '600', letterSpacing: 0.3 },
   cardTitle: { fontSize: 18, fontWeight: '600', letterSpacing: -0.2 },
   cardAddress: { fontSize: 12, marginTop: 2 },
   ambulanceDriver: { fontSize: 12, fontWeight: '600', marginTop: 4 },

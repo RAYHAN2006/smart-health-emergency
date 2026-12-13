@@ -1,15 +1,24 @@
 import React from 'react';
-import { View, StyleSheet, TouchableOpacity, Text } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, Text, useWindowDimensions } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import MapScreen from './src/screens/MapScreen';
 import EmergencyVaultScreen from './src/screens/EmergencyVaultScreen';
 import HospitalSearchScreen from './src/screens/HospitalSearchScreen';
 import { useThemeColors } from './src/theme/colors';
 import { useEmergencyStore } from './src/store/emergencyStore';
 
-export default function App() {
+function MainApp() {
   const { activeTab, setActiveTab } = useEmergencyStore();
   const { colors, isDarkMode, toggleDarkMode } = useThemeColors();
+  const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const isLandscape = width > height;
+
+  // Batas aman agar tidak melewati tombol navigasi samping (garis hijau) & jam status bar
+  const topSafe = isLandscape ? Math.max(insets.top + 8, 34) : Math.max(insets.top + 8, 42);
+  const rightSafe = isLandscape ? Math.max(insets.right + 16, 60) : Math.max(insets.right + 16, 16);
+  const leftSafe = isLandscape ? Math.max(insets.left + 16, 20) : Math.max(insets.left + 16, 16);
 
   return (
     <View style={[styles.container, { backgroundColor: colors.surface }]}>
@@ -26,6 +35,8 @@ export default function App() {
         style={[
           styles.themeToggleButton,
           {
+            top: topSafe,
+            right: rightSafe,
             backgroundColor: colors.surfaceCardTranslucent,
             borderColor: colors.border,
           },
@@ -42,12 +53,17 @@ export default function App() {
           {
             backgroundColor: colors.navBg,
             borderTopColor: colors.border,
+            paddingTop: isLandscape ? 6 : 10,
+            paddingBottom: Math.max(insets.bottom + 4, isLandscape ? 8 : 16),
+            paddingLeft: leftSafe,
+            paddingRight: rightSafe,
           },
         ]}
       >
         <TouchableOpacity
           style={[
             styles.navButton,
+            isLandscape && { paddingVertical: 7 },
             { backgroundColor: colors.navButtonBg },
             activeTab === 'gps' && { backgroundColor: colors.primary },
           ]}
@@ -67,6 +83,7 @@ export default function App() {
         <TouchableOpacity
           style={[
             styles.navButton,
+            isLandscape && { paddingVertical: 7 },
             { backgroundColor: colors.navButtonBg },
             activeTab === 'vault' && { backgroundColor: colors.primary },
           ]}
@@ -86,6 +103,7 @@ export default function App() {
         <TouchableOpacity
           style={[
             styles.navButton,
+            isLandscape && { paddingVertical: 7 },
             { backgroundColor: colors.navButtonBg },
             activeTab === 'search' && { backgroundColor: colors.primary },
           ]}
@@ -106,13 +124,19 @@ export default function App() {
   );
 }
 
+export default function App() {
+  return (
+    <SafeAreaProvider>
+      <MainApp />
+    </SafeAreaProvider>
+  );
+}
+
 const styles = StyleSheet.create({
   container: { flex: 1 },
   screenContainer: { flex: 1 },
   themeToggleButton: {
     position: 'absolute',
-    top: 46,
-    right: 16,
     width: 44,
     height: 44,
     borderRadius: 22,
@@ -126,9 +150,6 @@ const styles = StyleSheet.create({
   bottomNav: {
     flexDirection: 'row',
     borderTopWidth: 1,
-    paddingTop: 10,
-    paddingBottom: 48,
-    paddingHorizontal: 10,
     elevation: 12,
     zIndex: 100,
   },

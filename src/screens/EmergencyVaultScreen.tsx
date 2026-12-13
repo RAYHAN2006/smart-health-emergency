@@ -10,13 +10,23 @@ import {
   ScrollView,
   KeyboardAvoidingView,
   Platform,
+  useWindowDimensions,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { saveMedicalProfile, getMedicalProfile, EmergencyMedicalProfile } from '../utils/secureStorage';
 import { useEmergencyPhoto } from '../hooks/useEmergencyPhoto';
 import { useThemeColors } from '../theme/colors';
 
 export default function EmergencyVaultScreen() {
   const { colors } = useThemeColors();
+  const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const isLandscape = width > height;
+
+  const topSafe = isLandscape ? Math.max(insets.top + 8, 34) : Math.max(insets.top + 8, 46);
+  const rightSafe = isLandscape ? Math.max(insets.right + 16, 60) : Math.max(insets.right + 16, 16);
+  const leftSafe = isLandscape ? Math.max(insets.left + 16, 20) : Math.max(insets.left + 16, 16);
+
   const [nik, setNik] = useState('');
   const [bloodType, setBloodType] = useState('');
   const [allergies, setAllergies] = useState('');
@@ -50,11 +60,14 @@ export default function EmergencyVaultScreen() {
 
   return (
     <KeyboardAvoidingView
-      style={[styles.container, { backgroundColor: colors.surface }]}
+      style={[styles.container, { backgroundColor: colors.surface, paddingTop: topSafe }]}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <ScrollView
-        contentContainerStyle={styles.contentContainer}
+        contentContainerStyle={[
+          styles.contentContainer,
+          { paddingLeft: leftSafe, paddingRight: rightSafe },
+        ]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
@@ -189,7 +202,7 @@ export default function EmergencyVaultScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  contentContainer: { paddingTop: 48, paddingHorizontal: 16, paddingBottom: 32 },
+  contentContainer: { paddingTop: 4, paddingBottom: 32 },
   header: { marginBottom: 16, paddingRight: 56 },
   headerTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   headerIcon: { fontSize: 18 },
