@@ -15,7 +15,11 @@ interface SkeletonBoxProps {
   borderRadius?: number;
 }
 
-export function SkeletonBox({ width = '100%', height = 16, borderRadius = 8 }: SkeletonBoxProps) {
+export const SkeletonBox = React.memo(function SkeletonBox({
+  width = '100%',
+  height = 16,
+  borderRadius = 8,
+}: SkeletonBoxProps) {
   const { colors } = useThemeColors();
   const opacity = useSharedValue(0.35);
 
@@ -38,9 +42,9 @@ export function SkeletonBox({ width = '100%', height = 16, borderRadius = 8 }: S
       ]}
     />
   );
-}
+});
 
-export function MapSkeleton() {
+export const MapSkeleton = React.memo(function MapSkeleton() {
   const { colors } = useThemeColors();
   return (
     <View style={[styles.mapSkeletonContainer, { backgroundColor: colors.surface }]}>
@@ -55,9 +59,9 @@ export function MapSkeleton() {
       </View>
     </View>
   );
-}
+});
 
-export function HospitalListSkeleton() {
+export const HospitalListSkeleton = React.memo(function HospitalListSkeleton() {
   const { colors } = useThemeColors();
   return (
     <View style={styles.listSkeletonContainer}>
@@ -78,7 +82,7 @@ export function HospitalListSkeleton() {
       ))}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   mapSkeletonContainer: { flex: 1, justifyContent: 'flex-end', padding: 16 },

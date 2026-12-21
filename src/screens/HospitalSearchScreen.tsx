@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback } from 'react';
 import {
   StyleSheet,
   View,
@@ -9,27 +9,36 @@ import {
   ActivityIndicator,
   useWindowDimensions,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocationTracking } from '../hooks/useLocationTracking';
 import { useHospitalSearchRxJS } from '../hooks/useHospitalSearchRxJS';
 import { useEmergencyStore } from '../store/emergencyStore';
-import { useThemeColors } from '../theme/colors';
+import { useThemeColors, ThemeColors } from '../theme/colors';
 import { HospitalItem } from '../types/location';
 import { HospitalListSkeleton } from '../components/SkeletonLoader';
 
-export default function HospitalSearchScreen() {
-  const { currentLocation } = useLocationTracking();
-  const { isNetworkConnected, selectHospitalAndNavigate } = useEmergencyStore();
-  const { colors } = useThemeColors();
-  const { width, height } = useWindowDimensions();
-  const isLandscape = width > height;
+interface HospitalCardProps {
+  item: HospitalItem;
+  isLandscape: boolean;
+  colors: ThemeColors;
+  onSelect: (hospital: HospitalItem) => void;
+}
 
-  const { searchTerm, results, isSearching, isOfflineFallback, handleSearchChange } =
-    useHospitalSearchRxJS(currentLocation);
+// 16ms Mandate: Memoized List Item mencegah re-render seluruh kartu saat mengetik
+const HospitalCard = React.memo(function HospitalCard({
+  item,
+  isLandscape,
+  colors,
+  onSelect,
+}: HospitalCardProps) {
+  const handlePress = useCallback(() => {
+    onSelect(item);
+  }, [onSelect, item]);
 
-  const renderHospitalCard = ({ item }: { item: HospitalItem }) => (
+  return (
     <TouchableOpacity
       activeOpacity={0.75}
-      onPress={() => selectHospitalAndNavigate(item)}
+      onPress={handlePress}
       style={[
         styles.card,
         isLandscape && styles.cardLandscape,
@@ -38,7 +47,16 @@ export default function HospitalSearchScreen() {
     >
       <View style={styles.cardHeader}>
         <Text style={styles.cardIcon}>🏥</Text>
-        <Text style={[styles.hospitalName, { color: colors.textPrimary }]}>{item.name}</Text>
+        <Text
+          style={[
+            styles.hospitalName,
+            isLandscape && { fontSize: 14, lineHeight: 19 },
+            { color: colors.textPrimary },
+          ]}
+          numberOfLines={2}
+        >
+          {item.name}
+        </Text>
         {item.formattedDistance && (
           <View style={[styles.distanceBadge, { backgroundColor: colors.primaryContainer }]}>
             <Text style={[styles.distanceText, { color: colors.onPrimaryContainer }]}>
@@ -48,18 +66,63 @@ export default function HospitalSearchScreen() {
         )}
       </View>
       <View style={styles.cardBody}>
-        <Text style={[styles.addressText, { color: colors.textSecondary }]}>📍 {item.address}</Text>
+        <Text style={[styles.addressText, { color: colors.textSecondary }]} numberOfLines={1}>
+          📍 {item.address}
+        </Text>
         <View style={[styles.cardFooter, { borderTopColor: colors.border }]}>
-          <Text style={[styles.phoneText, { color: colors.successText }]}>📞 Telp IGD: {item.phone}</Text>
-          <Text style={[styles.routeActionText, { color: colors.primary }]}>Lihat Rute di Peta ➔</Text>
+          <Text style={[styles.phoneText, { color: colors.successText }]}>📞 {item.phone}</Text>
+          <Text style={[styles.routeActionText, { color: colors.primary }]}>Lihat Peta ➔</Text>
         </View>
       </View>
     </TouchableOpacity>
   );
+});
+
+function HospitalSearchScreen() {
+  const { currentLocation } = useLocationTracking();
+  // Precision Selectors Zustand
+  const isNetworkConnected = useEmergencyStore((s) => s.isNetworkConnected);
+  const selectHospitalAndNavigate = useEmergencyStore((s) => s.selectHospitalAndNavigate);
+
+  const { colors } = useThemeColors();
+  const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const isLandscape = width > height;
+
+  const topSafe = isLandscape ? Math.max(insets.top + 8, 34) : Math.max(insets.top + 8, 46);
+  const rightSafe = isLandscape ? Math.max(insets.right + 16, 60) : Math.max(insets.right + 16, 16);
+  const leftSafe = isLandscape ? Math.max(insets.left + 16, 20) : Math.max(insets.left + 16, 16);
+
+  const { searchTerm, results, isSearching, isOfflineFallback, handleSearchChange } =
+    useHospitalSearchRxJS(currentLocation);
+
+  const renderHospitalCard = useCallback(
+    ({ item }: { item: HospitalItem }) => (
+      <HospitalCard
+        item={item}
+        isLandscape={isLandscape}
+        colors={colors}
+        onSelect={selectHospitalAndNavigate}
+      />
+    ),
+    [isLandscape, colors, selectHospitalAndNavigate]
+  );
+
+  const keyExtractor = useCallback((item: HospitalItem) => item.id, []);
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.surface }]}>
-      <View style={styles.header}>
+    <View
+      style={[
+        styles.container,
+        {
+          backgroundColor: colors.surface,
+          paddingTop: topSafe,
+          paddingLeft: leftSafe,
+          paddingRight: rightSafe,
+        },
+      ]}
+    >
+      <View style={[styles.header, isLandscape && { marginBottom: 8 }]}>
         <View style={styles.headerTitleRow}>
           <Text style={styles.headerIcon}>🔎</Text>
           <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>Cari Faskes Rujukan (M11)</Text>
@@ -85,6 +148,7 @@ export default function HospitalSearchScreen() {
         <View
           style={[
             styles.onlineBanner,
+            isLandscape && { paddingVertical: 5, marginBottom: 8 },
             { backgroundColor: colors.successContainer, borderColor: colors.successBorder },
           ]}
         >
@@ -95,10 +159,16 @@ export default function HospitalSearchScreen() {
         </View>
       )}
 
-      <View style={[styles.searchContainer, { backgroundColor: colors.surfaceCard, borderColor: colors.border }]}>
+      <View
+        style={[
+          styles.searchContainer,
+          isLandscape && { minHeight: 42, marginBottom: 8 },
+          { backgroundColor: colors.surfaceCard, borderColor: colors.border },
+        ]}
+      >
         <Text style={[styles.searchIcon, { color: colors.textMuted }]}>🔍</Text>
         <TextInput
-          style={[styles.searchInput, { color: colors.textPrimary }]}
+          style={[styles.searchInput, isLandscape && { minHeight: 40 }, { color: colors.textPrimary }]}
           placeholder="Ketik nama RS atau wilayah (cth: Saiful, UMM, Lowok...)"
           placeholderTextColor={colors.textMuted}
           value={searchTerm}
@@ -116,7 +186,7 @@ export default function HospitalSearchScreen() {
           numColumns={isLandscape ? 2 : 1}
           columnWrapperStyle={isLandscape ? styles.columnWrapper : undefined}
           data={results}
-          keyExtractor={(item) => item.id}
+          keyExtractor={keyExtractor}
           renderItem={renderHospitalCard}
           contentContainerStyle={styles.listContainer}
           showsVerticalScrollIndicator={false}
@@ -133,8 +203,10 @@ export default function HospitalSearchScreen() {
   );
 }
 
+export default React.memo(HospitalSearchScreen);
+
 const styles = StyleSheet.create({
-  container: { flex: 1, paddingTop: 48, paddingHorizontal: 16 },
+  container: { flex: 1 },
   header: { marginBottom: 12, paddingRight: 56 },
   headerTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   headerIcon: { fontSize: 18 },
@@ -176,21 +248,13 @@ const styles = StyleSheet.create({
   searchInput: { flex: 1, minHeight: 46, fontSize: 14 },
   searchSpinner: { marginLeft: 8 },
   listContainer: { paddingBottom: 24 },
-  columnWrapper: { gap: 10 },
-  card: {
-    borderRadius: 16,
-    padding: 12,
-    marginBottom: 8,
-    borderWidth: 1,
-    gap: 8,
-  },
-  cardLandscape: {
-    flex: 1,
-  },
-  cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 },
+  columnWrapper: { gap: 10, justifyContent: 'space-between' },
+  card: { borderRadius: 16, padding: 12, marginBottom: 8, borderWidth: 1, gap: 8 },
+  cardLandscape: { flex: 1, maxWidth: '49%', overflow: 'hidden' },
+  cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 6 },
   cardIcon: { fontSize: 16, marginTop: 2 },
-  hospitalName: { fontSize: 16, fontWeight: '600', flex: 1, lineHeight: 22 },
-  distanceBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
+  hospitalName: { fontSize: 16, fontWeight: '600', flex: 1, flexShrink: 1, lineHeight: 22 },
+  distanceBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, flexShrink: 0 },
   distanceText: { fontWeight: '600', fontSize: 11 },
   cardBody: { paddingLeft: 24, gap: 4 },
   addressText: { fontSize: 12, lineHeight: 16 },

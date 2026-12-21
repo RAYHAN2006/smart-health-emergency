@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useCallback } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Animated, {
   useSharedValue,
@@ -10,8 +10,11 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useEmergencyStore } from '../store/emergencyStore';
 
-export default function PanicButton() {
-  const { isPanicActive, triggerPanic, cancelPanic } = useEmergencyStore();
+function PanicButton() {
+  // Precision Selectors Zustand
+  const isPanicActive = useEmergencyStore((s) => s.isPanicActive);
+  const triggerPanic = useEmergencyStore((s) => s.triggerPanic);
+  const cancelPanic = useEmergencyStore((s) => s.cancelPanic);
 
   const pulseScale = useSharedValue(1);
   const pulseOpacity = useSharedValue(0.6);
@@ -43,21 +46,21 @@ export default function PanicButton() {
     transform: [{ scale: buttonScale.value }],
   }));
 
-  const handlePressIn = () => {
+  const handlePressIn = useCallback(() => {
     buttonScale.value = withSpring(0.93);
-  };
+  }, [buttonScale]);
 
-  const handlePressOut = () => {
+  const handlePressOut = useCallback(() => {
     buttonScale.value = withSpring(1);
-  };
+  }, [buttonScale]);
 
-  const handlePress = () => {
+  const handlePress = useCallback(() => {
     if (isPanicActive) {
       cancelPanic();
     } else {
       triggerPanic();
     }
-  };
+  }, [isPanicActive, cancelPanic, triggerPanic]);
 
   return (
     <View style={styles.wrapper}>
@@ -79,12 +82,10 @@ export default function PanicButton() {
   );
 }
 
+export default React.memo(PanicButton);
+
 const styles = StyleSheet.create({
-  wrapper: {
-    alignSelf: 'flex-end',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
+  wrapper: { alignSelf: 'flex-end', justifyContent: 'center', alignItems: 'center' },
   pulseRing: {
     position: 'absolute',
     width: 170,
@@ -101,13 +102,6 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: '#FFFFFF',
   },
-  buttonActive: {
-    backgroundColor: '#991B1B',
-  },
-  buttonText: {
-    color: '#FFFFFF',
-    fontWeight: 'bold',
-    fontSize: 13,
-    letterSpacing: 0.4,
-  },
+  buttonActive: { backgroundColor: '#991B1B' },
+  buttonText: { color: '#FFFFFF', fontWeight: 'bold', fontSize: 13, letterSpacing: 0.4 },
 });
