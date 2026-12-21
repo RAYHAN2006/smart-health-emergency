@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback } from 'react';
 import { View, StyleSheet, TouchableOpacity, Text, useWindowDimensions } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,17 +8,23 @@ import HospitalSearchScreen from './src/screens/HospitalSearchScreen';
 import { useThemeColors } from './src/theme/colors';
 import { useEmergencyStore } from './src/store/emergencyStore';
 
-function MainApp() {
-  const { activeTab, setActiveTab } = useEmergencyStore();
+const MainApp = React.memo(function MainApp() {
+  // Precision Selectors Zustand (Single Source of Truth tanpa over-subscription)
+  const activeTab = useEmergencyStore((s) => s.activeTab);
+  const setActiveTab = useEmergencyStore((s) => s.setActiveTab);
+
   const { colors, isDarkMode, toggleDarkMode } = useThemeColors();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const isLandscape = width > height;
 
-  // Batas aman agar tidak melewati tombol navigasi samping (garis hijau) & jam status bar
   const topSafe = isLandscape ? Math.max(insets.top + 8, 34) : Math.max(insets.top + 8, 42);
   const rightSafe = isLandscape ? Math.max(insets.right + 16, 60) : Math.max(insets.right + 16, 16);
   const leftSafe = isLandscape ? Math.max(insets.left + 16, 20) : Math.max(insets.left + 16, 16);
+
+  const handleGoGps = useCallback(() => setActiveTab('gps'), [setActiveTab]);
+  const handleGoVault = useCallback(() => setActiveTab('vault'), [setActiveTab]);
+  const handleGoSearch = useCallback(() => setActiveTab('search'), [setActiveTab]);
 
   return (
     <View style={[styles.container, { backgroundColor: colors.surface }]}>
@@ -67,7 +73,7 @@ function MainApp() {
             { backgroundColor: colors.navButtonBg },
             activeTab === 'gps' && { backgroundColor: colors.primary },
           ]}
-          onPress={() => setActiveTab('gps')}
+          onPress={handleGoGps}
         >
           <Text
             style={[
@@ -87,7 +93,7 @@ function MainApp() {
             { backgroundColor: colors.navButtonBg },
             activeTab === 'vault' && { backgroundColor: colors.primary },
           ]}
-          onPress={() => setActiveTab('vault')}
+          onPress={handleGoVault}
         >
           <Text
             style={[
@@ -107,7 +113,7 @@ function MainApp() {
             { backgroundColor: colors.navButtonBg },
             activeTab === 'search' && { backgroundColor: colors.primary },
           ]}
-          onPress={() => setActiveTab('search')}
+          onPress={handleGoSearch}
         >
           <Text
             style={[
@@ -122,7 +128,7 @@ function MainApp() {
       </View>
     </View>
   );
-}
+});
 
 export default function App() {
   return (
@@ -147,12 +153,7 @@ const styles = StyleSheet.create({
     zIndex: 200,
   },
   themeToggleIcon: { fontSize: 18 },
-  bottomNav: {
-    flexDirection: 'row',
-    borderTopWidth: 1,
-    elevation: 12,
-    zIndex: 100,
-  },
+  bottomNav: { flexDirection: 'row', borderTopWidth: 1, elevation: 12, zIndex: 100 },
   navButton: {
     flex: 1,
     alignItems: 'center',

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   StyleSheet,
   Text,
@@ -17,7 +17,7 @@ import { saveMedicalProfile, getMedicalProfile, EmergencyMedicalProfile } from '
 import { useEmergencyPhoto } from '../hooks/useEmergencyPhoto';
 import { useThemeColors } from '../theme/colors';
 
-export default function EmergencyVaultScreen() {
+function EmergencyVaultScreen() {
   const { colors } = useThemeColors();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
@@ -36,27 +36,49 @@ export default function EmergencyVaultScreen() {
   const { photoUri, loading, errorMessage, capturePhoto, removePhoto } = useEmergencyPhoto();
 
   useEffect(() => {
+    let isMounted = true;
     async function loadData() {
-      const data = await getMedicalProfile();
-      if (data) {
-        setNik(data.nik);
-        setBloodType(data.bloodType);
-        setAllergies(data.allergies);
-        setEmergencyContact(data.emergencyContact);
-        setIsSaved(true);
+      try {
+        const data = await getMedicalProfile();
+        if (data && isMounted) {
+          setNik(data.nik);
+          setBloodType(data.bloodType);
+          setAllergies(data.allergies);
+          setEmergencyContact(data.emergencyContact);
+          setIsSaved(true);
+        }
+      } catch {
+        if (isMounted) {
+          Alert.alert('Peringatan', 'Gagal membaca data medis terenkripsi dari perangkat.');
+        }
       }
     }
     loadData();
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
-  const handleSaveProfile = async () => {
-    const profile: EmergencyMedicalProfile = { nik, bloodType, allergies, emergencyContact };
-    const success = await saveMedicalProfile(profile);
-    if (success) {
-      setIsSaved(true);
-      Alert.alert('Sukses', 'Data rekam medis berhasil dienkripsi ke Keystore HP!');
+  // Check 1 & 16ms Mandate: useCallback + Validasi & Explicit Error Handling
+  const handleSaveProfile = useCallback(async () => {
+    if (!nik.trim() || !bloodType.trim()) {
+      Alert.alert('Validasi', 'NIK Pasien dan Golongan Darah wajib diisi.');
+      return;
     }
-  };
+
+    try {
+      const profile: EmergencyMedicalProfile = { nik, bloodType, allergies, emergencyContact };
+      const success = await saveMedicalProfile(profile);
+      if (success) {
+        setIsSaved(true);
+        Alert.alert('Sukses', 'Data rekam medis berhasil dienkripsi ke Keystore HP!');
+      } else {
+        Alert.alert('Gagal', 'Tidak dapat menyimpan data terenkripsi.');
+      }
+    } catch {
+      Alert.alert('Error', 'Terjadi kesalahan saat mengenkripsi data ke Keystore.');
+    }
+  }, [nik, bloodType, allergies, emergencyContact]);
 
   return (
     <KeyboardAvoidingView
@@ -199,6 +221,8 @@ export default function EmergencyVaultScreen() {
     </KeyboardAvoidingView>
   );
 }
+
+export default React.memo(EmergencyVaultScreen);
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
