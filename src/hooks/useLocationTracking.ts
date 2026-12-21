@@ -20,8 +20,9 @@ export function useLocationTracking(options: UseLocationTrackingOptions = {}) {
     async function startWatching() {
       try {
         setIsLoading(true);
+        setErrorMsg(null);
 
-        // 1. Izin Runtime Just-In-Time
+        // Check 1: Explicit Runtime Permission Just-In-Time
         const { status } = await Location.requestForegroundPermissionsAsync();
         if (status !== 'granted') {
           if (isMounted) {
@@ -31,21 +32,19 @@ export function useLocationTracking(options: UseLocationTrackingOptions = {}) {
           return;
         }
 
-        // 2. Ambil lokasi awal
         const initialLocation = await Location.getCurrentPositionAsync({
           accuracy: Location.Accuracy.Balanced,
         });
 
-        if (isMounted) {
-          setCurrentLocation({
-            latitude: initialLocation.coords.latitude,
-            longitude: initialLocation.coords.longitude,
-          });
-          setIsLoading(false);
-        }
+        if (!isMounted) return;
 
-        // 3. Listener Berkelanjutan dengan distanceInterval adaptif
-        subscriber = await Location.watchPositionAsync(
+        setCurrentLocation({
+          latitude: initialLocation.coords.latitude,
+          longitude: initialLocation.coords.longitude,
+        });
+        setIsLoading(false);
+
+        const activeSubscriber = await Location.watchPositionAsync(
           {
             accuracy: Location.Accuracy.High,
             distanceInterval,
@@ -60,9 +59,17 @@ export function useLocationTracking(options: UseLocationTrackingOptions = {}) {
             }
           }
         );
+
+        // Check 3: Jika komponen sudah terlanjur unmount saat await, langsung matikan GPS
+        if (!isMounted) {
+          activeSubscriber.remove();
+          return;
+        }
+
+        subscriber = activeSubscriber;
       } catch (err: any) {
         if (isMounted) {
-          setErrorMsg(err.message || 'Gagal memuat GPS');
+          setErrorMsg(err?.message || 'Gagal memuat sinyal GPS');
           setIsLoading(false);
         }
       }
@@ -70,11 +77,12 @@ export function useLocationTracking(options: UseLocationTrackingOptions = {}) {
 
     startWatching();
 
-    // 4. Cleanup saat unmount (Mencegah Memory Leak)
+    // Check 3: Cleanup sempurna saat unmount (Zero Memory Leak)
     return () => {
       isMounted = false;
       if (subscriber) {
         subscriber.remove();
+        subscriber = null;
       }
     };
   }, [distanceInterval, timeInterval]);

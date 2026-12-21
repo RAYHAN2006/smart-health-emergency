@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useCallback } from 'react';
 import * as ImagePicker from 'expo-image-picker';
 import { saveToScopedStorage, deleteEmergencyFile } from '../utils/fileVault';
 
@@ -7,23 +7,18 @@ export function useEmergencyPhoto() {
   const [loading, setLoading] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  /**
-   * Mengambil foto dengan alur izin Just-In-Time
-   */
-  const capturePhoto = async () => {
+  const capturePhoto = useCallback(async () => {
     try {
       setLoading(true);
       setErrorMessage(null);
 
-      // 1. Just-In-Time Permission: Izin kamera baru diminta saat tombol ditekan
+      // Check 1: Explicit Permission Just-In-Time
       const permission = await ImagePicker.requestCameraPermissionsAsync();
       if (!permission.granted) {
         setErrorMessage('Izin kamera ditolak. Tidak dapat mengambil foto darurat.');
-        setLoading(false);
         return;
       }
 
-      // 2. Buka kamera perangkat HP
       const result = await ImagePicker.launchCameraAsync({
         allowsEditing: true,
         quality: 0.6,
@@ -32,27 +27,26 @@ export function useEmergencyPhoto() {
       if (!result.canceled && result.assets && result.assets.length > 0) {
         const tempUri = result.assets[0].uri;
         const fileName = `emergency_${Date.now()}.jpg`;
-
-        // 3. Simpan foto ke Scoped Storage lokal privat
         const permanentUri = await saveToScopedStorage(tempUri, fileName);
         setPhotoUri(permanentUri);
       }
     } catch (err: any) {
-      setErrorMessage(err.message || 'Gagal mengambil foto darurat');
+      setErrorMessage(err?.message || 'Gagal mengambil foto darurat');
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  /**
-   * Menghapus foto dari memori HP jika salah ambil
-   */
-  const removePhoto = async () => {
-    if (photoUri) {
+  const removePhoto = useCallback(async () => {
+    if (!photoUri) return;
+    try {
+      setErrorMessage(null);
       await deleteEmergencyFile(photoUri);
-      setPhotoUri(null); // Menghilangkan foto dari tampilan layar
+      setPhotoUri(null);
+    } catch (err: any) {
+      setErrorMessage(err?.message || 'Gagal menghapus foto dari Scoped Storage');
     }
-  };
+  }, [photoUri]);
 
   return { photoUri, loading, errorMessage, capturePhoto, removePhoto };
 }

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { Subject, of } from 'rxjs';
 import { debounceTime, distinctUntilChanged, switchMap, catchError } from 'rxjs/operators';
 import { calculateHaversineDistance, formatDistance } from '../utils/haversine';
@@ -39,7 +39,7 @@ export const MALANG_HOSPITALS: HospitalItem[] = [
     name: 'RS Panti Nirmala',
     address: 'Jl. Kebalen Wetan No.2-8, Kebonsari',
     phone: '0341-362459',
-    coordinates: { latitude: -7.99425, longitude: 112.6340 }, // Tepat di ikon [H] RS Panti Nirmala
+    coordinates: { latitude: -7.99425, longitude: 112.6340 },
   },
 ];
 
@@ -77,10 +77,10 @@ export function useHospitalSearchRxJS(userLocation: Coordinates | null) {
           });
 
           filtered.sort((a, b) => (a.distanceInMeters || 0) - (b.distanceInMeters || 0));
-
           return of(filtered);
         }),
         catchError(() => {
+          // Check 2: Graceful Offline Fallback
           setIsOfflineFallback(true);
           return of(MALANG_HOSPITALS);
         })
@@ -92,15 +92,27 @@ export function useHospitalSearchRxJS(userLocation: Coordinates | null) {
 
     searchSubject$.next('');
 
+    // Check 3: Unsubscribe RxJS saat effect berubah / unmount
     return () => {
       subscription.unsubscribe();
     };
   }, [searchSubject$, userLocation]);
 
-  const handleSearchChange = (text: string) => {
-    setSearchTerm(text);
-    searchSubject$.next(text);
-  };
+  // Check 3: Complete Subject hanya saat hook benar-benar unmount (Zero Memory Leak)
+  useEffect(() => {
+    return () => {
+      searchSubject$.complete();
+    };
+  }, [searchSubject$]);
+
+  // 16ms Mandate: Stabilkan referensi handler dengan useCallback
+  const handleSearchChange = useCallback(
+    (text: string) => {
+      setSearchTerm(text);
+      searchSubject$.next(text);
+    },
+    [searchSubject$]
+  );
 
   return {
     searchTerm,
