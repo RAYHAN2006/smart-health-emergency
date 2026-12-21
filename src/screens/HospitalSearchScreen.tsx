@@ -24,7 +24,6 @@ interface HospitalCardProps {
   onSelect: (hospital: HospitalItem) => void;
 }
 
-// 16ms Mandate: Memoized List Item mencegah re-render seluruh kartu saat mengetik
 const HospitalCard = React.memo(function HospitalCard({
   item,
   isLandscape,
@@ -249,8 +248,18 @@ const styles = StyleSheet.create({
   searchSpinner: { marginLeft: 8 },
   listContainer: { paddingBottom: 24 },
   columnWrapper: { gap: 10, justifyContent: 'space-between' },
-  card: { borderRadius: 16, padding: 12, marginBottom: 8, borderWidth: 1, gap: 8 },
-  cardLandscape: { flex: 1, maxWidth: '49%', overflow: 'hidden' },
+  card: {
+    borderRadius: 16,
+    padding: 12,
+    marginBottom: 8,
+    borderWidth: 1,
+    gap: 8,
+  },
+  cardLandscape: {
+    flex: 1,
+    maxWidth: '49%',
+    overflow: 'hidden',
+  },
   cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 6 },
   cardIcon: { fontSize: 16, marginTop: 2 },
   hospitalName: { fontSize: 16, fontWeight: '600', flex: 1, flexShrink: 1, lineHeight: 22 },
