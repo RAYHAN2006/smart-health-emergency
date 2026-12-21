@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback } from 'react';
 import {
   StyleSheet,
   View,
@@ -13,29 +13,31 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocationTracking } from '../hooks/useLocationTracking';
 import { useHospitalSearchRxJS } from '../hooks/useHospitalSearchRxJS';
 import { useEmergencyStore } from '../store/emergencyStore';
-import { useThemeColors } from '../theme/colors';
+import { useThemeColors, ThemeColors } from '../theme/colors';
 import { HospitalItem } from '../types/location';
 import { HospitalListSkeleton } from '../components/SkeletonLoader';
 
-export default function HospitalSearchScreen() {
-  const { currentLocation } = useLocationTracking();
-  const { isNetworkConnected, selectHospitalAndNavigate } = useEmergencyStore();
-  const { colors } = useThemeColors();
-  const { width, height } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
-  const isLandscape = width > height;
+interface HospitalCardProps {
+  item: HospitalItem;
+  isLandscape: boolean;
+  colors: ThemeColors;
+  onSelect: (hospital: HospitalItem) => void;
+}
 
-  const topSafe = isLandscape ? Math.max(insets.top + 8, 34) : Math.max(insets.top + 8, 46);
-  const rightSafe = isLandscape ? Math.max(insets.right + 16, 60) : Math.max(insets.right + 16, 16);
-  const leftSafe = isLandscape ? Math.max(insets.left + 16, 20) : Math.max(insets.left + 16, 16);
+const HospitalCard = React.memo(function HospitalCard({
+  item,
+  isLandscape,
+  colors,
+  onSelect,
+}: HospitalCardProps) {
+  const handlePress = useCallback(() => {
+    onSelect(item);
+  }, [onSelect, item]);
 
-  const { searchTerm, results, isSearching, isOfflineFallback, handleSearchChange } =
-    useHospitalSearchRxJS(currentLocation);
-
-  const renderHospitalCard = ({ item }: { item: HospitalItem }) => (
+  return (
     <TouchableOpacity
       activeOpacity={0.75}
-      onPress={() => selectHospitalAndNavigate(item)}
+      onPress={handlePress}
       style={[
         styles.card,
         isLandscape && styles.cardLandscape,
@@ -73,6 +75,39 @@ export default function HospitalSearchScreen() {
       </View>
     </TouchableOpacity>
   );
+});
+
+function HospitalSearchScreen() {
+  const { currentLocation } = useLocationTracking();
+  // Precision Selectors Zustand
+  const isNetworkConnected = useEmergencyStore((s) => s.isNetworkConnected);
+  const selectHospitalAndNavigate = useEmergencyStore((s) => s.selectHospitalAndNavigate);
+
+  const { colors } = useThemeColors();
+  const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const isLandscape = width > height;
+
+  const topSafe = isLandscape ? Math.max(insets.top + 8, 34) : Math.max(insets.top + 8, 46);
+  const rightSafe = isLandscape ? Math.max(insets.right + 16, 60) : Math.max(insets.right + 16, 16);
+  const leftSafe = isLandscape ? Math.max(insets.left + 16, 20) : Math.max(insets.left + 16, 16);
+
+  const { searchTerm, results, isSearching, isOfflineFallback, handleSearchChange } =
+    useHospitalSearchRxJS(currentLocation);
+
+  const renderHospitalCard = useCallback(
+    ({ item }: { item: HospitalItem }) => (
+      <HospitalCard
+        item={item}
+        isLandscape={isLandscape}
+        colors={colors}
+        onSelect={selectHospitalAndNavigate}
+      />
+    ),
+    [isLandscape, colors, selectHospitalAndNavigate]
+  );
+
+  const keyExtractor = useCallback((item: HospitalItem) => item.id, []);
 
   return (
     <View
@@ -150,7 +185,7 @@ export default function HospitalSearchScreen() {
           numColumns={isLandscape ? 2 : 1}
           columnWrapperStyle={isLandscape ? styles.columnWrapper : undefined}
           data={results}
-          keyExtractor={(item) => item.id}
+          keyExtractor={keyExtractor}
           renderItem={renderHospitalCard}
           contentContainerStyle={styles.listContainer}
           showsVerticalScrollIndicator={false}
@@ -166,6 +201,8 @@ export default function HospitalSearchScreen() {
     </View>
   );
 }
+
+export default React.memo(HospitalSearchScreen);
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
