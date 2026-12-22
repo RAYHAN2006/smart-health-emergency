@@ -1,6 +1,16 @@
-import React, { useMemo, useCallback } from 'react';
-import { StyleSheet, View, Text, TouchableOpacity, Linking, Alert, useWindowDimensions } from 'react-native';
-import MapView, { Marker, Callout, Polyline, PROVIDER_DEFAULT } from 'react-native-maps';
+import React, { useMemo, useCallback, useRef, useEffect, useState } from 'react';
+import {
+  StyleSheet,
+  View,
+  Text,
+  TouchableOpacity,
+  Linking,
+  Alert,
+  useWindowDimensions,
+  StyleProp,
+  ViewStyle,
+} from 'react-native';
+import { WebView } from 'react-native-webview';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocationTracking } from '../hooks/useLocationTracking';
 import { calculateHaversineDistance, formatDistance } from '../utils/haversine';
@@ -9,9 +19,25 @@ import { useThemeColors } from '../theme/colors';
 import PanicButton from '../components/PanicButton';
 import { MapSkeleton } from '../components/SkeletonLoader';
 
+interface WebViewHandle {
+  injectJavaScript: (script: string) => void;
+}
+
+interface LeafletWebViewProps {
+  ref?: React.RefObject<WebViewHandle | null>;
+  originWhitelist?: string[];
+  source: { html: string };
+  style?: StyleProp<ViewStyle>;
+  javaScriptEnabled?: boolean;
+  domStorageEnabled?: boolean;
+  onLoadStart?: () => void;
+  onLoadEnd?: () => void;
+}
+
+const LeafletWebView = WebView as unknown as React.ComponentType<LeafletWebViewProps>;
+
 function MapScreen() {
-  const { colors } = useThemeColors();
-  // Precision Selectors (Zustand) agar hanya re-render saat state terkait berubah
+  const { colors, isDarkMode } = useThemeColors();
   const selectedHospital = useEmergencyStore((s) => s.selectedHospital);
   const isPanicActive = useEmergencyStore((s) => s.isPanicActive);
   const activeAmbulance = useEmergencyStore((s) => s.activeAmbulance);
@@ -19,6 +45,9 @@ function MapScreen() {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const isLandscape = width > height;
+
+  const webViewRef = useRef<WebViewHandle | null>(null);
+  const [isMapReady, setIsMapReady] = useState(false);
 
   const topSafe = isLandscape ? Math.max(insets.top + 8, 34) : Math.max(insets.top + 8, 46);
   const rightSafe = isLandscape ? Math.max(insets.right + 16, 60) : Math.max(insets.right + 16, 16);
@@ -31,45 +60,153 @@ function MapScreen() {
 
   const targetCoords = selectedHospital.coordinates;
 
-  // 16ms Mandate: Cache kalkulasi Haversine dengan useMemo
   const distanceInMeters = useMemo(() => {
     if (!currentLocation) return 0;
     return calculateHaversineDistance(currentLocation, targetCoords);
   }, [currentLocation, targetCoords]);
 
-  // 16ms Mandate: Cache array koordinat Polyline
-  const routeCoordinates = useMemo(() => {
-    if (!currentLocation) return [];
-    return [
-      { latitude: currentLocation.latitude, longitude: currentLocation.longitude },
-      { latitude: targetCoords.latitude, longitude: targetCoords.longitude },
-    ];
-  }, [currentLocation, targetCoords]);
+  // OpenStreetMap 100% Gratis + Tema Dinamis via JS (tanpa reload WebView!)
+  const mapHtml = useMemo(() => {
+    return `<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; }
+    .leaflet-control-attribution { display: none; }
+  </style>
+  <style id="theme-style">
+    html, body, #map { background: #E5E7EB; }
+    .leaflet-tile-pane { filter: saturate(95%) contrast(98%); }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <script>
+    var map = L.map('map', { zoomControl: false }).setView([-7.95, 112.61], 13);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
 
-  // 16ms Mandate: Cache region & padding peta
-  const mapRegion = useMemo(() => {
-    if (!currentLocation) return undefined;
-    const latDelta = Math.max(Math.abs(currentLocation.latitude - targetCoords.latitude) * 1.8, 0.02);
-    const lonDelta = Math.max(Math.abs(currentLocation.longitude - targetCoords.longitude) * 1.8, 0.02);
-    return {
-      latitude: (currentLocation.latitude + targetCoords.latitude) / 2,
-      longitude: (currentLocation.longitude + targetCoords.longitude) / 2,
-      latitudeDelta: latDelta,
-      longitudeDelta: lonDelta,
+    var userMarker = null;
+    var hospitalMarker = null;
+    var routeLine = null;
+    var lastBounds = null;
+    var currentRouteColor = '#D91B24';
+
+    var userIcon = L.divIcon({
+      className: 'user-dot',
+      html: '<div style="width:16px;height:16px;border-radius:50%;background:#2563EB;border:3px solid #FFFFFF;box-shadow:0 0 8px rgba(37,99,235,0.8);"></div>',
+      iconSize: [22, 22],
+      iconAnchor: [11, 11]
+    });
+
+    var hospitalIcon = L.divIcon({
+      className: 'hospital-pin',
+      html: '<div style="width:28px;height:28px;border-radius:50%;background:#D91B24;border:3px solid #FFFFFF;display:flex;align-items:center;justify-content:center;color:#FFF;font-weight:bold;font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,0.4);">H</div>',
+      iconSize: [34, 34],
+      iconAnchor: [17, 17]
+    });
+
+    window.setTheme = function(isDark, routeColor) {
+      currentRouteColor = routeColor || '#D91B24';
+      var bg = isDark ? '#121826' : '#E5E7EB';
+      var filter = isDark
+        ? 'grayscale(75%) invert(100%) sepia(35%) hue-rotate(190deg) brightness(82%) contrast(108%)'
+        : 'saturate(95%) contrast(98%)';
+
+      var themeStyle = document.getElementById('theme-style');
+      if (themeStyle) {
+        themeStyle.textContent =
+          'html, body, #map { background: ' + bg + '; } ' +
+          '.leaflet-tile-pane { filter: ' + filter + '; }';
+      }
+
+      if (routeLine) {
+        routeLine.setStyle({ color: currentRouteColor });
+      }
     };
-  }, [currentLocation, targetCoords]);
 
-  const mapPadding = useMemo(
-    () => ({
-      top: topSafe + 50,
-      right: isLandscape ? 54 : 8,
-      bottom: 0,
-      left: 0,
-    }),
-    [topSafe, isLandscape]
-  );
+    window.updateMapData = function(uLat, uLon, hLat, hLon, hName, distText) {
+      if (!userMarker) {
+        userMarker = L.marker([uLat, uLon], { icon: userIcon }).addTo(map).bindPopup('<b>Lokasi Anda</b>');
+      } else {
+        userMarker.setLatLng([uLat, uLon]);
+      }
 
-  // Check 1 & 16ms Mandate: useCallback + Explicit Error Handling
+      if (!hospitalMarker) {
+        hospitalMarker = L.marker([hLat, hLon], { icon: hospitalIcon }).addTo(map);
+      } else {
+        hospitalMarker.setLatLng([hLat, hLon]);
+      }
+      hospitalMarker.bindPopup('<b>🏥 ' + hName + '</b><br/>Jarak Lurus: ' + distText);
+
+      var latlngs = [[uLat, uLon], [hLat, hLon]];
+      if (!routeLine) {
+        routeLine = L.polyline(latlngs, { color: currentRouteColor, weight: 5, opacity: 0.9 }).addTo(map);
+      } else {
+        routeLine.setLatLngs(latlngs);
+      }
+
+      lastBounds = L.latLngBounds(latlngs);
+      map.fitBounds(lastBounds, { padding: [55, 55], maxZoom: 15 });
+    };
+
+    window.centerMap = function() {
+      if (lastBounds) {
+        map.fitBounds(lastBounds, { padding: [55, 55], maxZoom: 15 });
+      }
+    };
+  </script>
+</body>
+</html>`;
+  }, []);
+
+  const syncThemeToWebView = useCallback(() => {
+    if (!isMapReady || !webViewRef.current) return;
+    const routeColor = JSON.stringify(colors.primary);
+    const script = `
+      if (window.setTheme) {
+        window.setTheme(${isDarkMode}, ${routeColor});
+      }
+      true;
+    `;
+    webViewRef.current.injectJavaScript(script);
+  }, [isMapReady, isDarkMode, colors.primary]);
+
+  useEffect(() => {
+    syncThemeToWebView();
+  }, [syncThemeToWebView]);
+
+  const syncMapToWebView = useCallback(() => {
+    if (!isMapReady || !currentLocation || !webViewRef.current) return;
+    const hName = JSON.stringify(selectedHospital.name);
+    const distText = JSON.stringify(formatDistance(distanceInMeters));
+    const script = `
+      if (window.updateMapData) {
+        window.updateMapData(${currentLocation.latitude}, ${currentLocation.longitude}, ${targetCoords.latitude}, ${targetCoords.longitude}, ${hName}, ${distText});
+      }
+      true;
+    `;
+    webViewRef.current.injectJavaScript(script);
+  }, [isMapReady, currentLocation, targetCoords, selectedHospital.name, distanceInMeters]);
+
+  useEffect(() => {
+    syncMapToWebView();
+  }, [syncMapToWebView]);
+
+  const handleLoadStart = useCallback(() => {
+    setIsMapReady(false);
+  }, []);
+
+  const handleLoadEnd = useCallback(() => {
+    setIsMapReady(true);
+  }, []);
+
+  const handleCenterMap = useCallback(() => {
+    webViewRef.current?.injectJavaScript('if (window.centerMap) { window.centerMap(); } true;');
+  }, []);
+
   const openGoogleMapsDirections = useCallback(async () => {
     try {
       const destinationQuery = encodeURIComponent(
@@ -100,45 +237,18 @@ function MapScreen() {
   }
 
   return (
-    <View style={styles.container}>
-      {currentLocation && mapRegion && (
-        <MapView
-          provider={PROVIDER_DEFAULT}
+    <View style={[styles.container, { backgroundColor: colors.surface }]}>
+      {currentLocation && (
+        <LeafletWebView
+          ref={webViewRef}
+          originWhitelist={['*']}
+          source={{ html: mapHtml }}
           style={styles.map}
-          region={mapRegion}
-          showsUserLocation={true}
-          followsUserLocation={false}
-          mapPadding={mapPadding}
-        >
-          <Polyline
-            coordinates={routeCoordinates}
-            strokeColor={colors.primary}
-            strokeWidth={5}
-            lineCap="round"
-            lineJoin="round"
-          />
-
-          <Marker
-            coordinate={currentLocation}
-            title="Lokasi Anda"
-            description="Posisi Korban / Pengguna"
-            pinColor="blue"
-          />
-
-          <Marker
-            coordinate={targetCoords}
-            title={selectedHospital.name}
-            description={selectedHospital.address}
-            pinColor="red"
-          >
-            <Callout>
-              <View style={styles.calloutView}>
-                <Text style={styles.calloutTitle}>🏥 {selectedHospital.name}</Text>
-                <Text style={styles.calloutSub}>Jarak Lurus: {formatDistance(distanceInMeters)}</Text>
-              </View>
-            </Callout>
-          </Marker>
-        </MapView>
+          javaScriptEnabled={true}
+          domStorageEnabled={true}
+          onLoadStart={handleLoadStart}
+          onLoadEnd={handleLoadEnd}
+        />
       )}
 
       <View style={[styles.topFloatingHeader, { top: topSafe, left: leftSafe }]}>
@@ -152,6 +262,23 @@ function MapScreen() {
           <Text style={[styles.mapTitleText, { color: colors.textPrimary }]}>Peta Darurat Malang</Text>
         </View>
       </View>
+
+      <TouchableOpacity
+        accessibilityLabel="Pusatkan Peta"
+        onPress={handleCenterMap}
+        activeOpacity={0.8}
+        style={[
+          styles.centerButton,
+          {
+            top: topSafe + 52,
+            right: rightSafe,
+            backgroundColor: colors.surfaceCardTranslucent,
+            borderColor: colors.border,
+          },
+        ]}
+      >
+        <Text style={styles.centerButtonIcon}>🎯</Text>
+      </TouchableOpacity>
 
       {isLandscape && (
         <View style={[styles.panicLandscapeWrapper, { right: rightSafe }]}>
@@ -227,7 +354,7 @@ export default React.memo(MapScreen);
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  map: { width: '100%', height: '100%' },
+  map: { flex: 1, width: '100%', height: '100%' },
   centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   errorText: { fontSize: 14, textAlign: 'center', paddingHorizontal: 20 },
   topFloatingHeader: { position: 'absolute', flexDirection: 'row', alignItems: 'center' },
@@ -243,6 +370,18 @@ const styles = StyleSheet.create({
   },
   mapTitleIcon: { fontSize: 14 },
   mapTitleText: { fontSize: 11, fontWeight: '600', letterSpacing: 0.3 },
+  centerButton: {
+    position: 'absolute',
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 6,
+    zIndex: 150,
+  },
+  centerButtonIcon: { fontSize: 18 },
   panicLandscapeWrapper: { position: 'absolute', bottom: 14, zIndex: 50 },
   bottomOverlay: { position: 'absolute', bottom: 16, gap: 10 },
   infoCard: { borderRadius: 16, padding: 16, elevation: 4, borderWidth: 1 },
@@ -270,7 +409,4 @@ const styles = StyleSheet.create({
   highlightText: { fontWeight: '600', fontSize: 14, fontVariant: ['tabular-nums'] },
   gmapsButton: { marginTop: 12, paddingVertical: 10, borderRadius: 10, alignItems: 'center' },
   gmapsButtonText: { fontWeight: 'bold', fontSize: 13 },
-  calloutView: { padding: 6 },
-  calloutTitle: { fontWeight: '600', fontSize: 13, color: '#111827' },
-  calloutSub: { color: '#D91B24', fontSize: 12 },
 });

@@ -3,7 +3,7 @@ import { useEmergencyStore } from '../emergencyStore';
 describe('Unit Test: Zustand Global Emergency Store (Anggota 1)', () => {
   beforeEach(() => {
     useEmergencyStore.setState({
-      activeTab: 'gps',
+      activeTab: 'search',
       isPanicActive: false,
       isDarkMode: false,
     });
