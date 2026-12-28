@@ -35,8 +35,9 @@ export const useEmergencyStore = create<EmergencyState>((set) => ({
     name: 'RSUD Dr. Saiful Anwar',
     address: 'Jl. Jaksa Agung Suprapto No.2, Klojen',
     phone: '0815-5560-6668',
-    coordinates: { latitude: -7.9723, longitude: 112.6314 },
+    coordinates: { latitude: -7.97332, longitude: 112.63208 },
   },
+  
   isNetworkConnected: true,
   isDarkMode: false,
   isPanicActive: false,
