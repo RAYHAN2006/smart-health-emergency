@@ -16,9 +16,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { saveMedicalProfile, getMedicalProfile, EmergencyMedicalProfile } from '../utils/secureStorage';
 import { useEmergencyPhoto } from '../hooks/useEmergencyPhoto';
 import { useThemeColors } from '../theme/colors';
+import { useAuthStore } from '../store/authStore';
 
 function EmergencyVaultScreen() {
   const { colors } = useThemeColors();
+  const user = useAuthStore((s) => s.user);
+  const profile = useAuthStore((s) => s.profile);
+  const signOut = useAuthStore((s) => s.signOut);
+  const isAuthSubmitting = useAuthStore((s) => s.isSubmitting);
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const isLandscape = width > height;
@@ -80,6 +85,19 @@ function EmergencyVaultScreen() {
     }
   }, [nik, bloodType, allergies, emergencyContact]);
 
+  const handleSignOut = useCallback(() => {
+    Alert.alert('Keluar Akun', 'Yakin ingin keluar dari akun Smart Health Emergency?', [
+      { text: 'Batal', style: 'cancel' },
+      {
+        text: 'Keluar',
+        style: 'destructive',
+        onPress: () => {
+          void signOut();
+        },
+      },
+    ]);
+  }, [signOut]);
+
   return (
     <KeyboardAvoidingView
       style={[styles.container, { backgroundColor: colors.surface, paddingTop: topSafe }]}
@@ -101,6 +119,33 @@ function EmergencyVaultScreen() {
           <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
             Penyimpanan Terenkripsi & Media Sandbox
           </Text>
+        </View>
+
+        <View
+          style={[
+            styles.card,
+            styles.accountCard,
+            { backgroundColor: colors.surfaceCard, borderColor: colors.border },
+          ]}
+        >
+          <View style={styles.accountInfo}>
+            <Text style={[styles.accountName, { color: colors.textPrimary }]} numberOfLines={1}>
+              👤 {profile?.full_name || user?.user_metadata?.full_name || 'Pengguna Terdaftar'}
+            </Text>
+            <Text style={[styles.accountEmail, { color: colors.textSecondary }]} numberOfLines={1}>
+              {profile?.email || user?.email || '-'}
+            </Text>
+          </View>
+          <TouchableOpacity
+            style={[
+              styles.logoutButton,
+              { backgroundColor: colors.errorContainer, borderColor: colors.errorBorder },
+            ]}
+            onPress={handleSignOut}
+            disabled={isAuthSubmitting}
+          >
+            <Text style={[styles.logoutButtonText, { color: colors.onErrorContainer }]}>Keluar</Text>
+          </TouchableOpacity>
         </View>
 
         <View style={[styles.card, { backgroundColor: colors.surfaceCard, borderColor: colors.border }]}>
@@ -280,4 +325,20 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   deleteButtonText: { fontWeight: '600', fontSize: 14 },
+  accountCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  accountInfo: { flex: 1 },
+  accountName: { fontSize: 14, fontWeight: '600' },
+  accountEmail: { fontSize: 12, marginTop: 2 },
+  logoutButton: {
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  logoutButtonText: { fontSize: 12, fontWeight: '700' },
 });

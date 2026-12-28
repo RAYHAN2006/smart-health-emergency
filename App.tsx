@@ -1,17 +1,41 @@
-import React, { useCallback } from 'react';
-import { View, StyleSheet, TouchableOpacity, Text, useWindowDimensions } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Image,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import MapScreen from './src/screens/MapScreen';
 import EmergencyVaultScreen from './src/screens/EmergencyVaultScreen';
 import HospitalSearchScreen from './src/screens/HospitalSearchScreen';
+import LoginScreen from './src/screens/LoginScreen';
+import RegisterScreen from './src/screens/RegisterScreen';
 import { useThemeColors } from './src/theme/colors';
 import { useEmergencyStore } from './src/store/emergencyStore';
+import { useAuthStore } from './src/store/authStore';
+
+const sosMascot = require('./assets/sos-mascot.jpg');
 
 const MainApp = React.memo(function MainApp() {
   // Precision Selectors Zustand (Single Source of Truth tanpa over-subscription)
   const activeTab = useEmergencyStore((s) => s.activeTab);
   const setActiveTab = useEmergencyStore((s) => s.setActiveTab);
+
+  const session = useAuthStore((s) => s.session);
+  const isLoadingAuth = useAuthStore((s) => s.isLoading);
+  const initializeAuth = useAuthStore((s) => s.initialize);
+
+  const [authScreen, setAuthScreen] = useState<'login' | 'register'>('login');
+
+  useEffect(() => {
+    const unsubscribe = initializeAuth();
+    return unsubscribe;
+  }, [initializeAuth]);
 
   const { colors, isDarkMode, toggleDarkMode } = useThemeColors();
   const insets = useSafeAreaInsets();
@@ -25,6 +49,64 @@ const MainApp = React.memo(function MainApp() {
   const handleGoGps = useCallback(() => setActiveTab('gps'), [setActiveTab]);
   const handleGoVault = useCallback(() => setActiveTab('vault'), [setActiveTab]);
   const handleGoSearch = useCallback(() => setActiveTab('search'), [setActiveTab]);
+  const handleShowRegister = useCallback(() => setAuthScreen('register'), []);
+  const handleShowLogin = useCallback(() => setAuthScreen('login'), []);
+
+  const themeToggle = (
+    <TouchableOpacity
+      accessibilityLabel={isDarkMode ? 'Aktifkan Mode Terang' : 'Aktifkan Mode Gelap'}
+      style={[
+        styles.themeToggleButton,
+        {
+          top: topSafe,
+          right: rightSafe,
+          backgroundColor: colors.surfaceCardTranslucent,
+          borderColor: colors.border,
+        },
+      ]}
+      onPress={toggleDarkMode}
+      activeOpacity={0.8}
+    >
+      <Text style={styles.themeToggleIcon}>{isDarkMode ? '☀️' : '🌙'}</Text>
+    </TouchableOpacity>
+  );
+
+  if (isLoadingAuth) {
+    return (
+      <View style={[styles.loadingContainer, { backgroundColor: colors.surface }]}>
+        <StatusBar style={isDarkMode ? 'light' : 'dark'} />
+        <View
+          style={[
+            styles.loadingMascotFrame,
+            {
+              backgroundColor: isDarkMode ? '#1E293B' : '#E0F2FE',
+              borderColor: isDarkMode ? '#334155' : '#BAE6FD',
+            },
+          ]}
+        >
+          <Image source={sosMascot} style={styles.loadingMascotImage} resizeMode="cover" />
+        </View>
+        <ActivityIndicator size="large" color={colors.primary} style={styles.loadingSpinner} />
+        <Text style={[styles.loadingText, { color: colors.textSecondary }]}>
+          Memeriksa sesi akun...
+        </Text>
+      </View>
+    );
+  }
+
+  if (!session) {
+    return (
+      <View style={[styles.container, { backgroundColor: colors.surface }]}>
+        <StatusBar style={isDarkMode ? 'light' : 'dark'} />
+        {authScreen === 'login' ? (
+          <LoginScreen onNavigateToRegister={handleShowRegister} />
+        ) : (
+          <RegisterScreen onNavigateToLogin={handleShowLogin} />
+        )}
+        {themeToggle}
+      </View>
+    );
+  }
 
   return (
     <View style={[styles.container, { backgroundColor: colors.surface }]}>
@@ -36,22 +118,7 @@ const MainApp = React.memo(function MainApp() {
         {activeTab === 'search' && <HospitalSearchScreen />}
       </View>
 
-      <TouchableOpacity
-        accessibilityLabel={isDarkMode ? 'Aktifkan Mode Terang' : 'Aktifkan Mode Gelap'}
-        style={[
-          styles.themeToggleButton,
-          {
-            top: topSafe,
-            right: rightSafe,
-            backgroundColor: colors.surfaceCardTranslucent,
-            borderColor: colors.border,
-          },
-        ]}
-        onPress={toggleDarkMode}
-        activeOpacity={0.8}
-      >
-        <Text style={styles.themeToggleIcon}>{isDarkMode ? '☀️' : '🌙'}</Text>
-      </TouchableOpacity>
+      {themeToggle}
 
       <View
         style={[
@@ -141,6 +208,17 @@ export default function App() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   screenContainer: { flex: 1 },
+  loadingContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
+  loadingMascotFrame: {
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    borderWidth: 3,
+    overflow: 'hidden',
+  },
+  loadingMascotImage: { width: '100%', height: '100%' },
+  loadingSpinner: { marginTop: 20 },
+  loadingText: { marginTop: 12, fontSize: 13, fontWeight: '500' },
   themeToggleButton: {
     position: 'absolute',
     width: 44,
